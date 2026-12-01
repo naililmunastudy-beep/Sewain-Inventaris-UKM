@@ -16,8 +16,9 @@ la
 - Menggunakan modul `sqlite3` bawaan Python untuk menyimpan data barang, peminjam, transaksi penyewaan, dan pengembalian.
 
 ## 4. Akses Pengguna
-- Tanpa Halaman Login (No Login Page).
-- Single User / Single Role (Langsung masuk ke aplikasi utama).
+- Pengguna harus masuk melalui halaman autentikasi sebelum menu utama ditampilkan.
+- Akun disimpan di SQLite; password disimpan sebagai hash SHA-256.
+- Akun admin awal: username `admin`, password `admin123` (untuk uji coba lokal).
 
 ## 5. Acuan Perancangan
 - Seluruh alur dan fitur merujuk pada dokumen PDF perancangan di folder project.

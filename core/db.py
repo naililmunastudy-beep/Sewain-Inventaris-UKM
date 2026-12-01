@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import sqlite3
 import re
 from pathlib import Path
@@ -470,6 +472,77 @@ def init_db(reset=False):
     with connect() as conn:
         _seed(conn, seed_example_students=seed_example_students)
         migrate_schema(conn)
+
+
+def verify_user(username, password):
+    with connect() as conn:
+        user = conn.execute(
+            """SELECT id,nama_lengkap,username,password_hash,created_at
+            FROM users WHERE username=?""",
+            (username,),
+        ).fetchone()
+    if user is None:
+        return None
+    password_hash = hashlib.sha256(str(password).encode("utf-8")).hexdigest()
+    if not hmac.compare_digest(user["password_hash"], password_hash):
+        return None
+    return {
+        "id": user["id"],
+        "nama_lengkap": user["nama_lengkap"],
+        "username": user["username"],
+        "created_at": user["created_at"],
+    }
+
+
+def register_user(nama_lengkap, username, password):
+    nama_value = str(nama_lengkap or "").strip()
+    username_value = str(username or "")
+    password_value = str(password or "")
+    if not nama_value:
+        raise ValueError("Nama lengkap wajib diisi.")
+    if not username_value or any(character.isspace() for character in username_value):
+        raise ValueError("Username wajib diisi dan tidak boleh mengandung spasi.")
+    if len(password_value) < 6:
+        raise ValueError("Password harus terdiri dari minimal 6 karakter.")
+
+    password_hash = hashlib.sha256(password_value.encode("utf-8")).hexdigest()
+    with connect() as conn:
+        if conn.execute(
+            "SELECT 1 FROM users WHERE username=?", (username_value,)
+        ).fetchone():
+            raise ValueError("Username sudah terdaftar. Silakan gunakan username lain.")
+        try:
+            cursor = conn.execute(
+                """INSERT INTO users(nama_lengkap,username,password_hash)
+                VALUES(?,?,?)""",
+                (nama_value, username_value, password_hash),
+            )
+        except sqlite3.IntegrityError as error:
+            raise ValueError(
+                "Username sudah terdaftar. Silakan gunakan username lain."
+            ) from error
+        conn.commit()
+        return cursor.lastrowid
+
+
+def reset_password(username, password):
+    username_value = str(username or "")
+    password_value = str(password or "")
+    if not username_value or any(character.isspace() for character in username_value):
+        raise ValueError("Username wajib diisi dan tidak boleh mengandung spasi.")
+    if len(password_value) < 6:
+        raise ValueError("Password harus terdiri dari minimal 6 karakter.")
+
+    password_hash = hashlib.sha256(password_value.encode("utf-8")).hexdigest()
+    with connect() as conn:
+        cursor = conn.execute(
+            "UPDATE users SET password_hash=? WHERE username=?",
+            (password_hash, username_value),
+        )
+        if cursor.rowcount == 0:
+            raise ValueError("Username tidak ditemukan.")
+        conn.commit()
+
 
 def query(sql, params=()):
     with connect() as conn:

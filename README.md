@@ -47,7 +47,18 @@ Di VS Code, buka terminal baru setelah folder proyek dibuka. Workspace akan memi
 
 Aplikasi akan terbuka di browser. Pengaturan otomatis ini berlaku untuk terminal terintegrasi VS Code; di terminal lain, aktifkan `.venv` terlebih dahulu.
 
-Aplikasi langsung membuka Dashboard. Database SQLite berada di `core/sewain.db` dan dibuat otomatis dari data contoh jika belum tersedia.
+Aplikasi meminta pengguna masuk sebelum menampilkan menu utama. Database SQLite
+berada di `core/sewain.db` dan dibuat otomatis dari data contoh jika belum tersedia.
+
+Untuk uji coba awal, gunakan akun admin bawaan:
+
+- Username: `admin`
+- Password: `admin123`
+
+Password disimpan dalam bentuk hash SHA-256. Fitur lupa password pada versi ini
+memverifikasi akun hanya berdasarkan username, sehingga aplikasi sebaiknya
+digunakan untuk demo lokal dan tidak dipublikasikan sebagai layanan autentikasi
+produksi tanpa verifikasi identitas tambahan.
 
 Halaman Pengembalian mencatat tanggal kembali aktual dan kondisi setiap barang. Keterlambatan dikenai denda Rp1.500 per hari; lama keterlambatan, tarif, dan total denda disimpan bersama riwayat pengembalian.
 

@@ -1,10 +1,27 @@
 from datetime import date
+import hashlib
 
 from core.utils import DENDA_PER_HARI, PROGRAM_STUDI_PER_JURUSAN
 
 
 def migrate_schema(conn):
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    conn.execute("""CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nama_lengkap TEXT NOT NULL,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""")
+    conn.execute(
+        """INSERT OR IGNORE INTO users(nama_lengkap,username,password_hash)
+        VALUES(?,?,?)""",
+        (
+            "Admin UKM",
+            "admin",
+            hashlib.sha256("admin123".encode("utf-8")).hexdigest(),
+        ),
+    )
     if "migrasi_data" in tables:
         conn.execute("DROP TABLE migrasi_data")
         tables.remove("migrasi_data")
