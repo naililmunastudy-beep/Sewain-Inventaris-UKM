@@ -46,25 +46,57 @@ def _render_history_table(frame):
 
 def render():
     header("RIWAYAT PENYEWAAN","Riwayat Penyewaan","Telusuri transaksi penyewaan dan status pengembalian.")
-    status=st.selectbox("Filter status",["Semua","Disewa","Dikembalikan"])
-    status_internal = {"Disewa": "Dipinjam", "Dikembalikan": "Dikembalikan"}
-    where="" if status=="Semua" else "p.status=?"
-    rows=loan_rows(where,(status_internal[status],) if where else ())
+    status = st.selectbox(
+        "Filter status",
+        ["Semua", "Dipinjam", "Selesai", "Dibatalkan"],
+    )
+    keyword = st.text_input(
+        "Pencarian nama atau kode",
+        placeholder="Cari nama penyewa atau kode transaksi",
+    ).strip()
+    filters = []
+    params = []
+    if status != "Semua":
+        filters.append("p.status=?")
+        params.append(status)
+    if keyword:
+        filters.append("(m.nama LIKE ? OR p.kode LIKE ?)")
+        params.extend((f"%{keyword}%", f"%{keyword}%"))
+    rows = loan_rows(" AND ".join(filters), tuple(params))
     if rows:
         df=pd.DataFrame(rows)
         df=df[[
             "kode","nim","nama","barang","tanggal_pinjam",
             "tanggal_rencana_kembali","tanggal_pengembalian",
-            "total_denda","status","catatan",
+            "total_denda","status","created_by","returned_by","canceled_by",
+            "cancellation_reason","catatan",
         ]]
         df["tanggal_pengembalian"] = df["tanggal_pengembalian"].fillna("-")
         df["total_denda"] = df["total_denda"].map(_format_rupiah_opsional)
+        df["cancellation_reason"] = (
+            df["cancellation_reason"].fillna("").replace("", "-")
+        )
+        df["created_by"] = df["created_by"].fillna("-")
+        df["returned_by"] = df["returned_by"].fillna("-")
+        df["canceled_by"] = df["canceled_by"].fillna("-")
         df.columns=[
             "Kode","NIM","Nama penyewa","Barang","Tanggal sewa",
-            "Rencana kembali","Tanggal kembali","Denda","Status","Catatan",
+            "Rencana kembali","Tanggal kembali","Denda","Status",
+            "Dibuat oleh","Dikembalikan oleh","Dibatalkan oleh",
+            "Alasan pembatalan","Catatan",
         ]
         _render_history_table(df)
-        pilihan=st.selectbox("Pilih transaksi",rows,format_func=lambda row:f'{row["kode"]} - {row["nama"]} ({row["status"]})')
+        st.download_button(
+            "Unduh riwayat (CSV)",
+            df.to_csv(index=False).encode("utf-8-sig"),
+            "riwayat_penyewaan.csv",
+            "text/csv",
+        )
+        pilihan=st.selectbox(
+            "Pilih transaksi",
+            rows,
+            format_func=lambda row:f'{row["kode"]} - {row["nama"]} ({row["status"]})',
+        )
         detail=db.query("SELECT kode_barang,nama_barang,harga_satuan,jumlah FROM detail_peminjaman WHERE peminjaman_id=? ORDER BY id",(pilihan["id"],))
         formatted_prices = format_rupiah_column(
             item["harga_satuan"] for item in detail
@@ -75,6 +107,8 @@ def render():
             f'Penyewa: {pilihan["nama"]} ({pilihan["nim"]})',
             f'Tanggal sewa: {pilihan["tanggal_pinjam"]}',
             f'Rencana kembali: {pilihan["tanggal_rencana_kembali"]}',
+            f'Status: {pilihan["status"]}',
+            f'Dibuat oleh: {pilihan["created_by"] or "-"}',
         ]
         if pilihan["tanggal_pengembalian"]:
             lines.extend(
@@ -91,15 +125,56 @@ def render():
             for item, price in zip(detail, formatted_prices)
         )
         st.download_button("Unduh nota penyewaan", "\n".join(lines), file_name=f'nota_{pilihan["kode"]}.txt', mime="text/plain")
-        with st.expander("Batalkan transaksi yang salah"):
-            yakin=st.checkbox("Saya yakin ingin menghapus transaksi ini",key=f'confirm_delete_{pilihan["id"]}')
-            if st.button("Hapus transaksi",disabled=not yakin,key=f'delete_loan_{pilihan["id"]}'):
-                try:
-                    db.delete_loan(pilihan["id"])
-                    if st.session_state.get("last_loan_code")==pilihan["kode"]:
-                        del st.session_state["last_loan_code"]
-                    st.success("Transaksi dihapus dan stok dipulihkan jika barang masih disewa.")
-                    st.rerun()
-                except Exception as error:
-                    st.error(f"Transaksi tidak dapat dihapus: {error}")
-    else: st.info("Tidak ada data untuk filter ini.")
+        if pilihan["status"] == "Dipinjam":
+            with st.expander("Batalkan transaksi"):
+                alasan = st.text_input(
+                    "Alasan pembatalan",
+                    key=f"cancel_reason_{pilihan['id']}",
+                )
+                yakin=st.checkbox(
+                    "Saya yakin ingin membatalkan nota ini",
+                    key=f'confirm_cancel_{pilihan["id"]}',
+                )
+                if st.button(
+                    "Batalkan transaksi",
+                    disabled=not yakin,
+                    key=f'cancel_loan_{pilihan["id"]}',
+                ):
+                    try:
+                        db.cancel_loan(
+                            pilihan["id"],
+                            alasan,
+                            st.session_state["current_user"],
+                        )
+                        st.success("Transaksi dibatalkan dan stok dipulihkan.")
+                        st.rerun()
+                    except PermissionError as error:
+                        st.error(str(error))
+                    except ValueError as error:
+                        st.error(str(error))
+    else:
+        st.info("Tidak ada data untuk filter ini.")
+        empty_columns = [
+            "Kode",
+            "NIM",
+            "Nama penyewa",
+            "Barang",
+            "Tanggal sewa",
+            "Rencana kembali",
+            "Tanggal kembali",
+            "Denda",
+            "Status",
+            "Dibuat oleh",
+            "Dikembalikan oleh",
+            "Dibatalkan oleh",
+            "Alasan pembatalan",
+            "Catatan",
+        ]
+        st.download_button(
+            "Unduh riwayat (CSV)",
+            pd.DataFrame(columns=empty_columns).to_csv(index=False).encode(
+                "utf-8-sig"
+            ),
+            "riwayat_penyewaan.csv",
+            "text/csv",
+        )

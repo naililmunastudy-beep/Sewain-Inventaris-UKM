@@ -4,7 +4,13 @@ import streamlit as st
 import pandas as pd
 from datetime import date
 from core import db
-from views.common import display_table, format_rupiah_column, header, loan_rows
+from views.common import (
+    date_period_filter,
+    display_table,
+    format_rupiah_column,
+    header,
+    loan_rows,
+)
 
 
 def _render_inventory_report(rows):
@@ -58,15 +64,24 @@ def _render_inventory_report(rows):
 
 def render():
     header("LAPORAN & EKSPOR","Laporan","Ringkasan data yang dapat diunduh untuk dokumentasi administrasi.")
-    stats=db.dashboard_stats()
-    a,b,c,d=st.columns(4)
-    a.metric("Total unit inventaris",stats["unit"])
-    b.metric("Mahasiswa terdaftar",stats["mahasiswa"])
-    c.metric("Penyewaan aktif",stats["dipinjam"])
-    total_denda = db.query(
-        "SELECT COALESCE(SUM(total_denda),0) AS total FROM pengembalian"
-    )[0]["total"]
-    d.metric("Total denda",f"Rp{int(total_denda):,}".replace(",","."))
+    period = date_period_filter("report")
+    if period is None:
+        return
+    stats=db.dashboard_stats(*period)
+    with st.container(horizontal=True):
+        st.metric("Total transaksi", stats["total_transaksi"])
+        st.metric("Barang sedang disewa", stats["barang_disewa"])
+        st.metric("Transaksi selesai", stats["transaksi_selesai"])
+        st.metric("Transaksi dibatalkan", stats["transaksi_dibatalkan"])
+        st.metric(
+            "Total pendapatan denda",
+            f"Rp{int(stats['total_denda']):,}".replace(",", "."),
+        )
+    st.caption(
+        f"Periode laporan: {period[0]} s.d. {period[1]} · "
+        f"Total unit inventaris: {stats['unit']} · "
+        f"Mahasiswa terdaftar: {stats['mahasiswa']}"
+    )
     st.markdown("### Laporan inventaris")
     inv=db.query("SELECT i.kode,i.nama,COALESCE(k.nama,'Tanpa kategori') kategori,i.jumlah,i.tersedia,(i.jumlah-i.tersedia) disewa,i.harga,i.kondisi,i.lokasi FROM inventaris i LEFT JOIN kategori k ON k.id=i.kategori_id ORDER BY CAST(SUBSTR(i.kode,INSTR(i.kode,'-')+1) AS INTEGER),i.kode")
     if inv:
@@ -78,13 +93,14 @@ def render():
         _render_inventory_report(inv)
         st.download_button("Unduh inventaris (CSV)",df.to_csv(index=False).encode("utf-8-sig"),"laporan_inventaris.csv","text/csv")
     st.markdown("### Laporan penyewaan")
-    loans=loan_rows()
+    loans=loan_rows("p.tanggal_pinjam BETWEEN ? AND ?", period)
     if loans:
         df2=pd.DataFrame(loans)
         df2=df2[[
             "kode","nim","nama","barang","tanggal_pinjam",
             "tanggal_rencana_kembali","tanggal_pengembalian",
-            "lama_terlambat","total_denda","status","catatan",
+            "lama_terlambat","total_denda","status","created_by",
+            "returned_by","canceled_by","cancellation_reason","catatan",
         ]]
         df2["tanggal_pengembalian"] = df2["tanggal_pengembalian"].fillna("-")
         df2["lama_terlambat"] = df2["lama_terlambat"].map(
@@ -98,8 +114,30 @@ def render():
         df2.columns=[
             "Kode", "NIM", "Nama penyewa", "Barang", "Tanggal Sewa",
             "Rencana Kembali", "Tanggal Kembali", "Terlambat (Hari)",
-            "Denda", "Status", "Catatan",
+            "Denda", "Status", "Dibuat oleh", "Dikembalikan oleh",
+            "Dibatalkan oleh", "Alasan pembatalan", "Catatan",
         ]
         display_table(df2)
-        st.download_button("Unduh penyewaan (CSV)",df2.to_csv(index=False).encode("utf-8-sig"),"laporan_penyewaan.csv","text/csv")
+        st.download_button(
+            "Unduh penyewaan (CSV)",
+            df2.to_csv(index=False).encode("utf-8-sig"),
+            f"laporan_penyewaan_{period[0]}_{period[1]}.csv",
+            "text/csv",
+        )
+    else:
+        st.info("Tidak ada transaksi pada periode yang dipilih.")
+        empty_columns = [
+            "Kode", "NIM", "Nama penyewa", "Barang", "Tanggal Sewa",
+            "Rencana Kembali", "Tanggal Kembali", "Terlambat (Hari)",
+            "Denda", "Status", "Dibuat oleh", "Dikembalikan oleh",
+            "Dibatalkan oleh", "Alasan pembatalan", "Catatan",
+        ]
+        st.download_button(
+            "Unduh penyewaan (CSV)",
+            pd.DataFrame(columns=empty_columns).to_csv(index=False).encode(
+                "utf-8-sig"
+            ),
+            f"laporan_penyewaan_{period[0]}_{period[1]}.csv",
+            "text/csv",
+        )
     st.caption(f"Laporan dibuat pada {date.today().strftime('%d-%m-%Y')}.")

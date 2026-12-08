@@ -88,10 +88,15 @@ def _edit_inventory_dialog(inventory_id):
                 harga,
                 kondisi,
                 lokasi.strip(),
+                st.session_state["current_user"],
             )
             st.success(f"Perubahan disimpan. Kode barang: {kode}.")
             st.rerun()
-        except Exception as error:
+        except PermissionError as error:
+            st.error(str(error))
+        except ValueError as error:
+            st.error(str(error))
+        except sqlite3.IntegrityError as error:
             st.error(f"Gagal menyimpan perubahan: {error}")
 
 
@@ -162,12 +167,15 @@ def render():
                             harga,
                             kondisi,
                             lokasi.strip(),
+                            st.session_state["current_user"],
                         )
                         st.success(f"Inventaris berhasil ditambahkan dengan kode {kode}.")
                         st.rerun()
                     except sqlite3.IntegrityError:
                         st.error("Kode barang sudah digunakan.")
-                    except Exception as e:
+                    except PermissionError as e:
+                        st.error(str(e))
+                    except ValueError as e:
                         st.error(f"Gagal menyimpan: {e}")
             else:
                 st.info("Tambahkan kategori terlebih dahulu sebelum membuat inventaris.")
@@ -187,8 +195,16 @@ def render():
                 chosen=st.selectbox("Pilih barang",opts,format_func=lambda x:f'{x["kode"]} — {x["nama"]}')
                 if st.button("Hapus barang terpilih"):
                     try:
-                        db.execute("DELETE FROM inventaris WHERE id=?",(chosen["id"],)); st.success("Barang dihapus."); st.rerun()
-                    except Exception as e: st.error(f"Barang tidak dapat dihapus karena terkait transaksi: {e}")
+                        db.delete_inventory(
+                            chosen["id"],
+                            st.session_state["current_user"],
+                        )
+                        st.success("Barang dihapus.")
+                        st.rerun()
+                    except PermissionError as e:
+                        st.error(str(e))
+                    except ValueError as e:
+                        st.error(f"Barang tidak dapat dihapus: {e}")
 
     with tab_kategori:
         with st.form("add_cat",clear_on_submit=True):
@@ -197,9 +213,16 @@ def render():
         if ok:
             try:
                 if not nama.strip(): raise ValueError("Nama kategori wajib diisi.")
-                kode_kategori, _ = db.create_category(nama.strip(), ket.strip())
+                kode_kategori, _ = db.create_category(
+                    nama.strip(),
+                    ket.strip(),
+                    st.session_state["current_user"],
+                )
                 st.success(f"Kategori {kode_kategori} ditambahkan."); st.rerun()
-            except Exception as e: st.error(f"Gagal: {e}")
+            except PermissionError as e:
+                st.error(str(e))
+            except (ValueError, sqlite3.IntegrityError) as e:
+                st.error(f"Gagal: {e}")
         rows=db.query("""SELECT k.kode AS 'ID KATEGORI',
             k.nama AS 'NAMA KATEGORI',k.keterangan AS 'KETERANGAN',
             COUNT(i.id) AS 'JUMLAH BARANG'
@@ -229,7 +252,12 @@ def render():
                     disabled=chosen["jumlah_barang"] > 0,
                 ):
                     try:
-                        db.delete_category(chosen["id"])
+                        db.delete_category(
+                            chosen["id"],
+                            st.session_state["current_user"],
+                        )
                         st.success("Kategori dihapus."); st.rerun()
-                    except Exception as e:
+                    except PermissionError as e:
+                        st.error(str(e))
+                    except (ValueError, sqlite3.IntegrityError) as e:
                         st.error(f"Gagal menghapus kategori: {e}")

@@ -9,6 +9,7 @@ HALAMAN = [
     "Inventaris",
     "Data Penyewa",
     "Tentang",
+    "Log Aktivitas",
 ]
 
 DENDA_PER_HARI = 1500
@@ -56,9 +57,11 @@ PROGRAM_STUDI_PER_JURUSAN = {
 
 def validasi_penyewa(nim, nama, no_hp, email, jurusan, prodi):
     errors = []
-    nim_value = str(nim or "").strip()
+    nim_raw = str(nim or "")
+    nim_value = nim_raw.strip()
     nama_value = str(nama or "").strip()
-    hp_value = str(no_hp or "").strip()
+    hp_raw = str(no_hp or "")
+    hp_value = hp_raw.strip()
     email_value = str(email or "").strip()
     jurusan_value = str(jurusan or "").strip()
     prodi_value = str(prodi or "").strip()
@@ -76,9 +79,9 @@ def validasi_penyewa(nim, nama, no_hp, email, jurusan, prodi):
     if not prodi_value:
         errors.append("Program studi wajib diisi.")
 
-    if nim_value and not nim_value.isdigit():
+    if nim_value and not (nim_raw.isascii() and nim_raw.isdigit()):
         errors.append("NIM hanya boleh berisi angka tanpa titik, spasi, atau huruf.")
-    if hp_value and not hp_value.isdigit():
+    if hp_value and not (hp_raw.isascii() and hp_raw.isdigit()):
         errors.append("Nomor telepon hanya boleh berisi angka.")
     if email_value and not re.fullmatch(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email_value):
         errors.append("Format email tidak valid.")

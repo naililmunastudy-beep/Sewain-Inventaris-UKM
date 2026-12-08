@@ -361,14 +361,16 @@ def render():
         help="Tulis NIM angka saja tanpa titik",
     )
     matched_student = (
-        db.get_student_by_nim(nim.strip()) if nim.strip() and nim.strip().isdigit() else None
+        db.get_student_by_nim(nim.strip())
+        if nim.strip() and nim.isascii() and nim.isdigit()
+        else None
     )
     student_complete = matched_student is not None and all(
         str(matched_student.get(field) or "").strip()
         for field in ("nama", "no_hp", "email", "jurusan", "prodi")
     )
 
-    if nim and not nim.strip().isdigit():
+    if nim and not (nim.isascii() and nim.isdigit()):
         st.error("NIM hanya boleh berisi angka tanpa titik.")
     elif nim.strip() and matched_student is None:
         st.error(f"NIM {nim.strip()} belum terdaftar. Daftarkan dulu di menu Data Penyewa.")
@@ -584,7 +586,11 @@ def render():
 
     a,b=st.columns(2)
     tgl_pinjam=a.date_input("Tanggal sewa",value=date.today())
-    tgl_kembali=b.date_input("Rencana kembali",value=date.today()+timedelta(days=3),min_value=date.today())
+    tgl_kembali=b.date_input(
+        "Rencana kembali",
+        value=max(date.today()+timedelta(days=3),tgl_pinjam),
+        min_value=tgl_pinjam,
+    )
     catatan=st.text_area("Catatan",placeholder="Tuliskan keperluan penyewaan")
 
     detail_valid=(
@@ -601,7 +607,8 @@ def render():
 
     loan_ready = (
         bool(nim and nim.strip())
-        and bool(nim.strip().isdigit())
+        and nim.isascii()
+        and nim.isdigit()
         and student_complete
         and detail_valid
         and dates_valid
@@ -615,11 +622,14 @@ def render():
                 tgl_kembali.isoformat(),
                 selected_items,
                 catatan.strip(),
+                st.session_state["current_user"],
             )
             st.session_state["last_loan_code"]=code
             st.rerun()
-        except Exception as error:
-            st.error(f"Gagal menyimpan penyewaan: {error}")
+        except PermissionError as error:
+            st.error(str(error))
+        except ValueError as error:
+            st.error(str(error))
 
     if st.session_state.get("last_loan_code"):
         _nota(st.session_state["last_loan_code"])

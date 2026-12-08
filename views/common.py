@@ -1,8 +1,31 @@
+from datetime import date
+
 import streamlit as st
 from core import db
 
 def header(kicker, title, subtitle):
     st.markdown(f'<div class="page-kicker">{kicker}</div><h1>{title}</h1><div class="page-intro">{subtitle}</div>', unsafe_allow_html=True)
+
+
+def date_period_filter(key_prefix):
+    today = date.today()
+    start_default = today.replace(day=1)
+    start_col, end_col = st.columns(2)
+    start_date = start_col.date_input(
+        "Tanggal mulai",
+        value=start_default,
+        key=f"{key_prefix}_start_date",
+    )
+    end_date = end_col.date_input(
+        "Tanggal akhir",
+        value=today,
+        key=f"{key_prefix}_end_date",
+    )
+    if start_date > end_date:
+        st.error("Tanggal mulai tidak boleh melewati tanggal akhir.")
+        return None
+    return start_date.isoformat(), end_date.isoformat()
+
 
 def display_table(frame):
   frame = frame.copy()
@@ -60,7 +83,8 @@ def format_rupiah_column(values):
 def loan_rows(where="", params=()):
     return db.query("""
       SELECT p.id,p.kode,m.nim,m.nama,p.tanggal_pinjam,p.tanggal_rencana_kembali,
-      CASE p.status WHEN 'Dipinjam' THEN 'Disewa' ELSE p.status END AS status,p.catatan,
+      p.status,p.catatan,p.created_by,p.returned_by,p.canceled_by,
+      p.cancellation_reason,
       r.tanggal_pengembalian,r.lama_terlambat,r.total_denda,
       r.status_pengembalian,r.kondisi_barang AS kondisi_pengembalian,
       r.catatan AS catatan_pengembalian,

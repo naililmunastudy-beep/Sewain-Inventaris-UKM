@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 from core import db
-from views.common import header, loan_rows
+from views.common import date_period_filter, header, loan_rows
 
 
 def _render_recent_rentals_table(frame):
@@ -34,17 +34,51 @@ def _render_recent_rentals_table(frame):
 
 def render():
     header("RINGKASAN","Dashboard","Ringkasan inventaris dan aktivitas penyewaan UKM.")
-    s = db.dashboard_stats()
-    cols = st.columns(4)
-    cols[0].metric("Jenis inventaris",s["inventaris"],"Terdaftar")
-    cols[1].metric("Total unit",s["unit"],"Seluruh aset")
-    cols[2].metric("Sedang disewa",s["dipinjam"],"Transaksi aktif")
-    cols[3].metric("Terlambat",s["terlambat"],"Perlu ditindaklanjuti")
-    st.markdown("### Aktivitas penyewaan terbaru")
-    rows = loan_rows()
+    period = date_period_filter("dashboard")
+    if period is None:
+        return
+    stats = db.dashboard_stats(*period)
+    with st.container(horizontal=True):
+        st.metric("Total transaksi", stats["total_transaksi"])
+        st.metric("Barang sedang disewa", stats["barang_disewa"])
+        st.metric("Transaksi selesai", stats["transaksi_selesai"])
+        st.metric("Transaksi dibatalkan", stats["transaksi_dibatalkan"])
+        st.metric(
+            "Total pendapatan denda",
+            f"Rp{int(stats['total_denda']):,}".replace(",", "."),
+        )
+    st.caption(
+        f"Jenis inventaris: {stats['inventaris']} · Total unit: {stats['unit']} · "
+        f"Transaksi terlambat saat ini: {stats['terlambat']}"
+    )
+    st.markdown("### Transaksi pada periode")
+    rows = loan_rows(
+        "p.tanggal_pinjam BETWEEN ? AND ?",
+        period,
+    )
     if rows:
-        df = pd.DataFrame(rows[:8])[["kode","nama","barang","tanggal_pinjam","tanggal_rencana_kembali","status"]]
-        df.columns = ["Kode transaksi","Penyewa","Barang","Tanggal sewa","Rencana kembali","Status"]
+        df = pd.DataFrame(rows)[[
+            "kode",
+            "nama",
+            "barang",
+            "tanggal_pinjam",
+            "tanggal_rencana_kembali",
+            "status",
+            "created_by",
+            "returned_by",
+            "canceled_by",
+        ]]
+        df.columns = [
+            "Kode transaksi",
+            "Penyewa",
+            "Barang",
+            "Tanggal sewa",
+            "Rencana kembali",
+            "Status",
+            "Dibuat oleh",
+            "Dikembalikan oleh",
+            "Dibatalkan oleh",
+        ]
         _render_recent_rentals_table(df)
     else:
         st.info("Belum ada transaksi penyewaan.")

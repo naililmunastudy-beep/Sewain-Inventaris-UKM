@@ -394,9 +394,12 @@ def render():
                                 tanggal_kembali,
                                 kondisi,
                                 catatan,
+                                st.session_state["current_user"],
                             )
                             st.session_state["last_return_code"] = result["kode"]
                             st.rerun()
+                        except PermissionError as error:
+                            st.error(str(error))
                         except ValueError as error:
                             st.error(str(error))
 
@@ -405,5 +408,5 @@ def render():
         _render_receipt(last_return_code)
 
     st.markdown("### Riwayat pengembalian")
-    returned_rows = loan_rows("p.status='Dikembalikan'")
+    returned_rows = loan_rows("p.status='Selesai'")
     _render_return_history(returned_rows)

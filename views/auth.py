@@ -36,6 +36,7 @@ def _show_login():
         st.session_state["logged_in"] = True
         st.session_state["current_user"] = user
         st.session_state.pop("auth_notice", None)
+        st.session_state.pop("auth_recovery_code", None)
         st.rerun()
 
     st.markdown('<div class="auth-footer-label">Belum punya akun?</div>', unsafe_allow_html=True)
@@ -81,11 +82,12 @@ def _show_register():
             st.error("Password dan konfirmasi password harus sama persis.")
             return
         try:
-            db.register_user(nama_lengkap, username, password)
+            account = db.register_user(nama_lengkap, username, password)
         except ValueError as error:
             st.error(str(error))
             return
         st.session_state["auth_notice"] = "Akun berhasil didaftarkan. Silakan masuk."
+        st.session_state["auth_recovery_code"] = account["recovery_code"]
         _set_auth_page("login")
         st.rerun()
 
@@ -102,6 +104,10 @@ def _show_register():
 
 def _show_forgot_password():
     username = st.text_input("Username terdaftar", key="reset_username")
+    recovery_code = st.text_input(
+        "Kode pemulihan",
+        key="reset_recovery_code",
+    )
     password = st.text_input(
         "Password Baru",
         type="password",
@@ -125,6 +131,9 @@ def _show_forgot_password():
         if any(character.isspace() for character in username):
             st.error("Username tidak boleh mengandung spasi.")
             return
+        if not recovery_code.strip():
+            st.error("Kode pemulihan wajib diisi.")
+            return
         if len(password) < 6:
             st.error("Password baru harus terdiri dari minimal 6 karakter.")
             return
@@ -132,11 +141,16 @@ def _show_forgot_password():
             st.error("Password baru dan konfirmasi password harus sama persis.")
             return
         try:
-            db.reset_password(username, password)
+            next_recovery_code = db.reset_password(
+                username,
+                recovery_code,
+                password,
+            )
         except ValueError as error:
             st.error(str(error))
             return
         st.session_state["auth_notice"] = "Password berhasil direset. Silakan masuk."
+        st.session_state["auth_recovery_code"] = next_recovery_code
         _set_auth_page("login")
         st.rerun()
 
@@ -258,6 +272,19 @@ def render():
             notice = st.session_state.pop("auth_notice", None)
             if notice:
                 st.success(notice)
+            recovery_code = st.session_state.get("auth_recovery_code")
+            if recovery_code:
+                st.warning(
+                    "Simpan kode pemulihan berikut. Kode ini hanya ditampilkan "
+                    "setelah akun dibuat atau password direset."
+                )
+                st.code(recovery_code)
+                if st.button(
+                    "Saya sudah menyimpan kode pemulihan",
+                    key="dismiss_recovery_code",
+                ):
+                    st.session_state.pop("auth_recovery_code", None)
+                    st.rerun()
 
             if page == "login":
                 _show_login()

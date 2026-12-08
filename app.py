@@ -10,7 +10,18 @@ st.set_page_config(
 
 from core import db, styles
 from core.utils import HALAMAN
-from views import auth, dashboard, data_penyewa, inventaris, laporan, penyewaan_baru, pengembalian, riwayat, tentang
+from views import (
+    audit_log,
+    auth,
+    dashboard,
+    data_penyewa,
+    inventaris,
+    laporan,
+    penyewaan_baru,
+    pengembalian,
+    riwayat,
+    tentang,
+)
 
 styles.inject()
 db.init_db()
@@ -40,9 +51,20 @@ RUTE = {
     HALAMAN[5]: inventaris.render,
     HALAMAN[6]: data_penyewa.render,
     HALAMAN[7]: tentang.render,
+    HALAMAN[8]: audit_log.render,
 }
 
 if not st.session_state["logged_in"]:
+    auth.render()
+    st.stop()
+
+current_user = st.session_state.get("current_user")
+if not isinstance(current_user, dict) or current_user.get("role") not in {
+    "admin",
+    "petugas",
+}:
+    st.session_state["logged_in"] = False
+    st.session_state.pop("current_user", None)
     auth.render()
     st.stop()
 
@@ -54,7 +76,21 @@ def _navigasi(halaman):
 
 
 st.session_state.setdefault("nav", HALAMAN[0])
-if st.session_state["nav"] not in RUTE:
+allowed_for_petugas = {
+    HALAMAN[0],
+    HALAMAN[1],
+    HALAMAN[2],
+    HALAMAN[3],
+    HALAMAN[4],
+    HALAMAN[5],
+    HALAMAN[7],
+}
+allowed_pages = (
+    set(RUTE)
+    if current_user.get("role") == "admin"
+    else allowed_for_petugas
+)
+if st.session_state["nav"] not in allowed_pages:
     st.session_state["nav"] = HALAMAN[0]
 with st.sidebar:
     st.markdown("""
@@ -73,8 +109,11 @@ with st.sidebar:
         ":material/inventory_2:",
         ":material/groups:",
         ":material/info:",
+        ":material/manage_search:",
     ]
     for halaman, ikon in zip(HALAMAN, ikon_navigasi):
+        if halaman not in allowed_pages:
+            continue
         st.button(
             halaman,
             key=f"nav_{halaman}",
@@ -92,8 +131,41 @@ with st.sidebar:
     )
     st.divider()
     st.caption("Pengguna aktif")
-    st.text(st.session_state["current_user"]["nama_lengkap"])
-    st.caption(f"@{st.session_state['current_user']['username']}")
+    st.text(current_user["nama_lengkap"])
+    role_label = "Admin" if current_user["role"] == "admin" else "Petugas"
+    st.caption(f"@{current_user['username']} · {role_label}")
+    with st.expander("Ganti password"):
+        with st.form("change_password_form"):
+            current_password = st.text_input(
+                "Password saat ini",
+                type="password",
+                key="change_current_password",
+            )
+            new_password = st.text_input(
+                "Password baru",
+                type="password",
+                key="change_new_password",
+            )
+            confirm_password = st.text_input(
+                "Konfirmasi password baru",
+                type="password",
+                key="change_confirm_password",
+            )
+            change_password = st.form_submit_button("Simpan password")
+        if change_password:
+            if new_password != confirm_password:
+                st.error("Password baru dan konfirmasi password harus sama persis.")
+            else:
+                try:
+                    db.change_password(
+                        current_user,
+                        current_password,
+                        new_password,
+                    )
+                except ValueError as error:
+                    st.error(str(error))
+                else:
+                    st.success("Password berhasil diubah.")
     if st.button("Keluar / Logout", key="auth_logout", width="stretch"):
         st.session_state["logged_in"] = False
         st.session_state.pop("current_user", None)

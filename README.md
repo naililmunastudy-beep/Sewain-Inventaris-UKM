@@ -50,15 +50,24 @@ Aplikasi akan terbuka di browser. Pengaturan otomatis ini berlaku untuk terminal
 Aplikasi meminta pengguna masuk sebelum menampilkan menu utama. Database SQLite
 berada di `core/sewain.db` dan dibuat otomatis dari data contoh jika belum tersedia.
 
-Untuk uji coba awal, gunakan akun admin bawaan:
+Untuk uji coba awal, gunakan akun bawaan:
 
-- Username: `admin`
-- Password: `admin123`
+- Admin: `admin` / `admin123`
+- Petugas: `petugas` / `petugas123`
 
-Password disimpan dalam bentuk hash SHA-256. Fitur lupa password pada versi ini
-memverifikasi akun hanya berdasarkan username, sehingga aplikasi sebaiknya
-digunakan untuk demo lokal dan tidak dipublikasikan sebagai layanan autentikasi
-produksi tanpa verifikasi identitas tambahan.
+Password disimpan dalam bentuk hash SHA-256. Pengguna dapat mendaftar sebagai
+petugas, mengganti password saat login, dan menggunakan fitur reset password
+dengan kode pemulihan rahasia yang hanya ditampilkan setelah akun dibuat atau
+password direset. Admin dapat mereset akun melalui menu Log Aktivitas. Akun
+bawaan tidak memiliki kode pemulihan awal, sehingga resetnya dilakukan Admin.
+
+Admin memiliki akses seluruh menu, termasuk pengelolaan master dan log aktivitas.
+Petugas dapat mencatat penyewaan/pengembalian, melihat riwayat, serta mengunduh
+laporan, tetapi tidak dapat mengubah data master atau membatalkan nota. Semua
+aksi stok dan transaksi dicatat pada audit log.
+
+Lihat [TESTING.md](./TESTING.md) untuk skenario uji demo dan perintah menjalankan
+pengujian otomatis.
 
 Halaman Pengembalian mencatat tanggal kembali aktual dan kondisi setiap barang. Keterlambatan dikenai denda Rp1.500 per hari; lama keterlambatan, tarif, dan total denda disimpan bersama riwayat pengembalian.
 

@@ -188,7 +188,18 @@ def _edit_penyewa_dialog_body(penyewa_id, dialog_key):
                 st.error(message)
             return
         try:
-            db.ubah_penyewa(penyewa_id, nama, no_hp, email, jurusan, prodi)
+            db.ubah_penyewa(
+                penyewa_id,
+                nama,
+                no_hp,
+                email,
+                jurusan,
+                prodi,
+                st.session_state["current_user"],
+            )
+        except PermissionError as error:
+            st.error(str(error))
+            return
         except ValueError as error:
             st.error(str(error))
             return
@@ -198,6 +209,9 @@ def _edit_penyewa_dialog_body(penyewa_id, dialog_key):
 
 
 def render():
+    if st.session_state.get("current_user", {}).get("role") != "admin":
+        st.error(db.PESAN_AKSES_DITOLAK)
+        return
     header(
         "MASTER DATA",
         "Data Penyewa",
@@ -244,7 +258,17 @@ def render():
                 st.error(message)
         else:
             try:
-                db.tambah_penyewa(nim, nama, no_hp, email, jurusan, prodi)
+                db.tambah_penyewa(
+                    nim,
+                    nama,
+                    no_hp,
+                    email,
+                    jurusan,
+                    prodi,
+                    st.session_state["current_user"],
+                )
+            except PermissionError as error:
+                st.error(str(error))
             except ValueError as error:
                 st.error(str(error))
             else:
@@ -275,7 +299,12 @@ def render():
                 key=f"penyewa_hapus_button_{target_hapus['id']}",
             ):
                 try:
-                    db.hapus_penyewa(target_hapus["id"])
+                    db.hapus_penyewa(
+                        target_hapus["id"],
+                        st.session_state["current_user"],
+                    )
+                except PermissionError as error:
+                    st.error(str(error))
                 except ValueError as error:
                     st.error(str(error))
                 else:

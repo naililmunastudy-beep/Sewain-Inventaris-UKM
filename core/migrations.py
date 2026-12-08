@@ -11,16 +11,50 @@ def migrate_schema(conn):
       nama_lengkap TEXT NOT NULL,
       username TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'petugas' CHECK(role IN ('admin','petugas')),
+      recovery_hash TEXT,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
+    user_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(users)")
+    }
+    if "role" not in user_columns:
+        conn.execute(
+            "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'petugas'"
+        )
+    if "recovery_hash" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN recovery_hash TEXT")
     conn.execute(
-        """INSERT OR IGNORE INTO users(nama_lengkap,username,password_hash)
-        VALUES(?,?,?)""",
+        """INSERT OR IGNORE INTO users
+        (nama_lengkap,username,password_hash,role) VALUES(?,?,?,'admin')""",
         (
             "Admin UKM",
             "admin",
             hashlib.sha256("admin123".encode("utf-8")).hexdigest(),
         ),
+    )
+    conn.execute(
+        "UPDATE users SET role='admin' WHERE username='admin'"
+    )
+    conn.execute(
+        """INSERT OR IGNORE INTO users
+        (nama_lengkap,username,password_hash,role) VALUES(?,?,?,'petugas')""",
+        (
+            "Petugas UKM",
+            "petugas",
+            hashlib.sha256("petugas123".encode("utf-8")).hexdigest(),
+        ),
+    )
+    conn.execute("""CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      waktu TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      username TEXT NOT NULL,
+      role TEXT NOT NULL,
+      aksi TEXT NOT NULL,
+      detail TEXT NOT NULL DEFAULT ''
+    )""")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_audit_logs_waktu ON audit_logs(waktu)"
     )
     if "migrasi_data" in tables:
         conn.execute("DROP TABLE migrasi_data")
@@ -131,6 +165,23 @@ def migrate_schema(conn):
 
     if "peminjaman" not in tables:
         return
+
+    loan_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(peminjaman)")
+    }
+    for column, definition in (
+        ("created_by", "TEXT"),
+        ("returned_by", "TEXT"),
+        ("canceled_by", "TEXT"),
+        ("cancellation_reason", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        if column not in loan_columns:
+            conn.execute(
+                f"ALTER TABLE peminjaman ADD COLUMN {column} {definition}"
+            )
+    conn.execute(
+        "UPDATE peminjaman SET status='Selesai' WHERE status='Dikembalikan'"
+    )
 
     conn.execute("""CREATE TABLE IF NOT EXISTS pengembalian (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
