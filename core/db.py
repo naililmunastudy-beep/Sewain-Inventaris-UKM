@@ -845,6 +845,104 @@ def update_user_role(username, role, actor=None):
         return dict(old_holder) if role in {"kepala", "owner"} and old_holder else None
 
 
+def transfer_jabatan(role, nama_pengganti="", username_pengganti="", password_pengganti="", petugas_username="", actor=None):
+    _require_role(actor, {"kepala"})
+    role_label = {"kepala": "Kepala", "owner": "Owner"}.get(role)
+    if role_label is None:
+        raise ValueError("Jabatan yang diserahterimakan tidak valid.")
+
+    new_name = str(nama_pengganti or "").strip()
+    new_username = str(username_pengganti or "").strip()
+    new_password = str(password_pengganti or "")
+    staff_username = str(petugas_username or "").strip()
+    direct_mode = bool(new_name or new_username or new_password)
+
+    if direct_mode:
+        if not new_name or not new_username or not new_password:
+            raise ValueError("Semua kolom pengganti wajib diisi.")
+        if any(character.isspace() for character in new_username):
+            raise ValueError("Username baru tidak boleh mengandung spasi.")
+        if len(new_password) < 6:
+            raise ValueError("Password baru harus terdiri dari minimal 6 karakter.")
+    elif not staff_username:
+        raise ValueError("Pilih petugas aktif sebagai pengganti.")
+
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        old_holder = conn.execute(
+            """SELECT id,nama_lengkap,username FROM users
+            WHERE role=? AND status='Aktif'
+            ORDER BY id LIMIT 1""",
+            (role,),
+        ).fetchone()
+        if old_holder is None:
+            raise ValueError(f"Tidak ada {role_label} aktif yang dapat diserahterimakan.")
+
+        if direct_mode:
+            if conn.execute(
+                "SELECT 1 FROM users WHERE username=?",
+                (new_username,),
+            ).fetchone():
+                raise ValueError("Username sudah digunakan.")
+            try:
+                cursor = conn.execute(
+                    """INSERT INTO users
+                    (nama_lengkap,username,password_hash,role,status)
+                    VALUES(?,?,?,?, 'Aktif')""",
+                    (
+                        new_name,
+                        new_username,
+                        hashlib.sha256(new_password.encode("utf-8")).hexdigest(),
+                        role,
+                    ),
+                )
+            except sqlite3.IntegrityError as error:
+                raise ValueError("Username sudah digunakan.") from error
+            new_holder = {
+                "id": cursor.lastrowid,
+                "nama_lengkap": new_name,
+                "username": new_username,
+            }
+            audit_detail = (
+                f"Serah terima jabatan {role_label} dari "
+                f"{old_holder['nama_lengkap']} ke pengurus baru "
+                f"{new_name}"
+            )
+        else:
+            new_holder = conn.execute(
+                """SELECT id,nama_lengkap,username FROM users
+                WHERE username=? AND role='petugas' AND status='Aktif'""",
+                (staff_username,),
+            ).fetchone()
+            if new_holder is None:
+                raise ValueError("Petugas aktif yang dipilih tidak ditemukan.")
+            conn.execute(
+                "UPDATE users SET role=?,status='Aktif' WHERE id=?",
+                (role, new_holder["id"]),
+            )
+            audit_detail = (
+                f"Serah terima jabatan {role_label} dari "
+                f"{old_holder['nama_lengkap']} ke "
+                f"{new_holder['nama_lengkap']}"
+            )
+
+        conn.execute(
+            "UPDATE users SET status='Nonaktif' WHERE id=?",
+            (old_holder["id"],),
+        )
+        _write_audit(
+            conn,
+            actor,
+            "serah_terima_jabatan",
+            audit_detail,
+        )
+        conn.commit()
+        return {
+            "old_holder": dict(old_holder),
+            "new_holder": dict(new_holder),
+        }
+
+
 def set_user_status(username, status, actor=None):
     _require_role(actor, {"kepala"})
     username_value = str(username or "").strip()

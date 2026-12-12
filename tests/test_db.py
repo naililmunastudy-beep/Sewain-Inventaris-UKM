@@ -68,6 +68,35 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.assertIn("login_gagal", [row["aksi"] for row in actions])
         self.assertIn("password_diubah", [row["aksi"] for row in actions])
 
+    def test_direct_and_internal_jabatan_transfer(self):
+        direct = db.transfer_jabatan(
+            "owner",
+            nama_pengganti="Ketua UKM Baru",
+            username_pengganti="ketua_ukm_baru",
+            password_pengganti="ownerbaru123",
+            actor=self.kepala,
+        )
+        self.assertEqual(direct["old_holder"]["username"], "ayu")
+        self.assertEqual(direct["new_holder"]["username"], "ketua_ukm_baru")
+        ayu = db.query(
+            "SELECT status FROM users WHERE username='ayu'"
+        )[0]["status"]
+        new_owner = db.verify_user("ketua_ukm_baru", "ownerbaru123")
+        self.assertEqual(ayu, "Nonaktif")
+        self.assertEqual((new_owner["role"], new_owner["status"]), ("owner", "Aktif"))
+
+        internal = db.transfer_jabatan(
+            "kepala",
+            petugas_username="alvina",
+            actor=self.kepala,
+        )
+        internal_head = db.verify_user("alvina", "alvina123")
+        nailil = db.query(
+            "SELECT status FROM users WHERE username='nailil'"
+        )[0]["status"]
+        self.assertEqual((internal_head["role"], internal_head["status"]), ("kepala", "Aktif"))
+        self.assertEqual(nailil, "Nonaktif")
+
     def test_status_and_single_active_role_are_enforced(self):
         replacement = db.create_managed_user(
             "Ketua Baru",

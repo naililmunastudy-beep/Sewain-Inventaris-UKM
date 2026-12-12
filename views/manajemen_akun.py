@@ -35,7 +35,7 @@ def render():
 
     create_tab, role_tab, status_tab = st.tabs([
         "Tambah Pengguna",
-        "Ubah Role & Serah Terima Jabatan",
+        "Serah Terima Jabatan (Dari A -> Ke B)",
         "Status Akun (Aktif / Nonaktif)",
     ])
 
@@ -79,53 +79,123 @@ def render():
                 st.rerun()
 
     with role_tab:
-        active_users = [user for user in users if user["status"] == "Aktif"]
-        usernames = [user["username"] for user in active_users]
-        if not usernames:
-            st.info("Belum ada akun aktif.")
+        transfer_role = st.selectbox(
+            "Jabatan yang diserahterimakan",
+            ["Kepala", "Owner"],
+            key="transfer_role",
+        )
+        role_key = "kepala" if transfer_role == "Kepala" else "owner"
+
+        st.markdown("#### Dari (Pejabat Aktif Saat Ini)")
+        current_holders = [
+            user for user in users
+            if user["status"] == "Aktif" and user["role"] == role_key
+        ]
+        if not current_holders:
+            st.info(f"Belum ada {transfer_role} aktif.")
         else:
-            target = st.selectbox(
-                "Pilih akun",
-                usernames,
-                key="managed_role_username",
+            holder_label = st.selectbox(
+                "Pejabat Lama (A)",
+                [
+                    f'{user["nama_lengkap"]} (@{user["username"]})'
+                    for user in current_holders
+                ],
+                key="transfer_from_holder",
             )
-            next_role = st.selectbox(
-                "Role Baru",
-                ["petugas", "kepala", "owner"],
-                key="managed_role_value",
+
+            st.markdown("#### Ke (Pengganti Baru)")
+            source = st.radio(
+                "Sumber Pengganti",
+                [
+                    "Daftarkan Pengurus Baru Langsung",
+                    "Pilih dari Petugas Aktif yang Sudah Ada",
+                ],
+                horizontal=False,
+                key="transfer_source",
             )
-            if next_role == "kepala":
+
+            if role_key == "kepala":
                 st.warning(
-                    "Menyimpan sebagai Kepala akan menonaktifkan Kepala saat ini "
-                    "dan mengeluarkan sesi pengguna saat ini (auto-logout). "
-                    "Pastikan akun pengganti sudah benar."
+                    "Setelah proses berhasil, akun Kepala saat ini akan otomatis "
+                    "dinonaktifkan dan sesi login saat ini akan langsung keluar "
+                    "(auto-logout) agar Kepala baru dapat login."
                 )
-            if next_role == "owner":
-                st.info(
-                    "Menyimpan sebagai Owner akan menonaktifkan akun Owner lama "
-                    "dan menjadikan akun target sebagai satu-satunya Owner aktif."
+
+            replacement_name = ""
+            replacement_username = ""
+            replacement_password = ""
+            staff_username = ""
+            if source == "Daftarkan Pengurus Baru Langsung":
+                replacement_name = st.text_input(
+                    "Nama Lengkap Pengganti",
+                    key="transfer_new_name",
                 )
-            if st.button("Simpan Role", type="primary", key="managed_role_save"):
-                if target == actor["username"]:
-                    st.error("Anda tidak dapat mengubah role akun sendiri.")
+                replacement_username = st.text_input(
+                    "Username Baru",
+                    key="transfer_new_username",
+                )
+                replacement_password = st.text_input(
+                    "Password Baru",
+                    type="password",
+                    key="transfer_new_password",
+                )
+            else:
+                active_staff = [
+                    user for user in users
+                    if user["role"] == "petugas" and user["status"] == "Aktif"
+                ]
+                if not active_staff:
+                    st.info("Belum ada akun petugas aktif.")
+                else:
+                    staff_label = st.selectbox(
+                        "Pilih Petugas Aktif",
+                        [
+                            f'{user["nama_lengkap"]} (@{user["username"]})'
+                            for user in active_staff
+                        ],
+                        key="transfer_staff",
+                    )
+                    staff_username = next(
+                        user["username"]
+                        for user in active_staff
+                        if f'{user["nama_lengkap"]} (@{user["username"]})' == staff_label
+                    )
+
+            if st.button(
+                "Proses Serah Terima Jabatan",
+                type="primary",
+                key="transfer_process",
+            ):
+                if not holder_label:
+                    st.error("Pejabat lama wajib dipilih.")
+                elif source == "Daftarkan Pengurus Baru Langsung" and (
+                    not replacement_name
+                    or not replacement_username
+                    or not replacement_password
+                ):
+                    st.error("Semua kolom pengganti wajib diisi.")
                 else:
                     try:
-                        db.update_user_role(target, next_role, actor)
+                        db.transfer_jabatan(
+                            role_key,
+                            nama_pengganti=replacement_name,
+                            username_pengganti=replacement_username,
+                            password_pengganti=replacement_password,
+                            petugas_username=staff_username,
+                            actor=actor,
+                        )
                     except (PermissionError, ValueError) as error:
                         st.error(str(error))
                     else:
-                        if next_role == "owner":
-                            st.success(
-                                "Serah terima jabatan Owner berhasil. "
-                                "Akun Owner sebelumnya otomatis dinonaktifkan."
-                            )
-                            st.rerun()
-                        elif next_role == "kepala":
+                        if role_key == "kepala":
                             st.success("Serah terima jabatan Kepala berhasil.")
                             st.session_state.clear()
                             st.rerun()
                         else:
-                            st.success(f"Role akun {target} berhasil diperbarui.")
+                            st.success(
+                                "Serah terima jabatan Owner berhasil. "
+                                "Akun Owner sebelumnya otomatis dinonaktifkan."
+                            )
                             st.rerun()
 
     with status_tab:
