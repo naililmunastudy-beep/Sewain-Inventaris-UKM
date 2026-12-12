@@ -70,5 +70,22 @@ def inject():
     .page-kicker { display:inline-block;padding:4px 8px;background:#d8e8fb;border-radius:4px;color:#1c58a5;font-size:11px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase; }
     .page-intro { color:#526b8a;margin-top:-8px;margin-bottom:18px; }
     .notice { padding:12px 15px;background:linear-gradient(100deg,#dceafb,#edf5ff);border:1px solid #bfd4ef;border-left:4px solid #3979c9;border-radius:8px;color:#1e40af; }
+    [data-testid="stSidebar"] details summary,
+    [data-testid="stSidebar"] details summary * {
+        color:#0F172A !important;
+    }
+    [data-testid="stSidebar"] details summary {
+        background:#f8fbff !important;
+        border:1px solid #c9daf0 !important;
+        border-radius:8px !important;
+    }
+    [data-testid="stSidebar"] div[data-testid="stFormSubmitButton"] > button {
+        background:#ffffff !important;
+        border:1px solid #94a3b8 !important;
+        color:#1E293B !important;
+    }
+    [data-testid="stSidebar"] div[data-testid="stFormSubmitButton"] > button * {
+        color:#1E293B !important;
+    }
     </style>
     """, unsafe_allow_html=True)

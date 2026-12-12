@@ -20,6 +20,16 @@ def _show_login():
         if not username or not password:
             st.error("Username dan password wajib diisi.")
             return
+        account = db.query(
+            "SELECT status FROM users WHERE username=?",
+            (username.strip(),),
+        )
+        if account and account[0]["status"] != "Aktif":
+            st.error(
+                "Akun Anda sudah dinonaktifkan (demisioner). "
+                "Hubungi Kepala Divisi Logistik aktif jika terjadi kesalahan."
+            )
+            return
         user = db.verify_user(username, password)
         if user is None:
             exists = db.query(
@@ -203,6 +213,9 @@ def render():
             notice = st.session_state.pop("auth_notice", None)
             if notice:
                 st.success(notice)
+            session_warning = st.session_state.pop("session_warning", None)
+            if session_warning:
+                st.error(session_warning)
             if page == "login":
                 _show_login()
             else:

@@ -39,3 +39,15 @@ Jalankan `streamlit run app.py`, lalu uji:
 | Owner akses operasional ditolak | Sebagai `ayu`, coba buka Dashboard Operasional, Inventaris, Data Penyewa, Penyewaan Baru, Pengembalian, Riwayat, Laporan, Audit Log, atau Manajemen Akun. | Halaman operasional tidak ada di navigasi dan penayangan langsung ditolak dengan pesan akses ditolak; data tidak berubah. |
 | Filter dan ekspor CSV | Di Riwayat/Laporan, pilih periode serta status (`Semua`, `Dipinjam`, `Selesai`, atau `Dibatalkan`), lalu unduh CSV. | Isi CSV sesuai filter aktif; owner dapat mengunduh ringkasan KPI dan laporan secara read-only. |
 | Migrasi database lama | Jalankan aplikasi pada database lama yang berisi transaksi/barang dan akun legacy. | Data barang/transaksi tetap ada, kolom pelacakan baru tersedia, akun bawaan lama (`admin`, `admin1`, `petugas`, `kepala`, `owner`, dan `wulan`) dihapus, lalu empat akun resmi disetel dengan nama, role, dan sandi awal yang benar. Akun pendaftaran lain tetap ada. |
+
+## Skenario regenerasi kepengurusan & single active role
+
+| Skenario | Langkah | Hasil yang diharapkan |
+|---|---|---|
+| Serah terima Owner | Login sebagai `nailil`, buka **Manajemen Akun Pengguna > Ubah Role & Serah Terima Jabatan**, pilih akun ketua baru, lalu ubah role menjadi `owner`. | Akun `ayu` lama dinonaktifkan, akun ketua baru aktif sebagai satu-satunya `owner`, dan audit mencatat nama pejabat lama serta baru. Pesan sukses serah terima Owner tampil. |
+| Serah terima Kepala | Login sebagai `nailil`, pilih akun pengganti aktif di tab serah terima, ubah role menjadi `kepala`, lalu konfirmasi. | Akun `nailil` dinonaktifkan, akun pengganti aktif sebagai satu-satunya `kepala`, audit mencatat serah terima, dan sesi Nailil langsung dibersihkan lalu aplikasi kembali ke halaman login. |
+| Penonaktifan Petugas lama | Login sebagai Kepala aktif, buka **Status Akun**, pilih petugas lama, ubah status menjadi `Nonaktif`, lalu simpan. | Akun petugas tidak dapat login dan sesi aktifnya otomatis ditolak saat reload; transaksi lama, kolom pelaku, serta nama di audit log tetap utuh. |
+| Pengaktifan kembali Petugas | Pada tab **Status Akun**, pilih petugas yang `Nonaktif` dan ubah status menjadi `Aktif`. | Petugas dapat login kembali tanpa membuat atau menghapus baris akun lama. Perubahan status tercatat di audit log. |
+| Login akun Nonaktif | Coba login memakai akun yang telah dinonaktifkan. | Login ditolak dengan pesan demisioner: akun dinonaktifkan dan pengguna diminta menghubungi Kepala Divisi Logistik aktif. |
+| Pembatasan pemegang jabatan | Tambah atau ubah beberapa akun menjadi `owner`/`kepala`. | Database tidak pernah memiliki lebih dari satu akun aktif pada masing-masing role `owner` dan `kepala`. Akun pemegang lama tetap tersimpan dengan status `Nonaktif`. |
+| Histori tetap utuh | Setelah serah terima Owner/Kepala atau penonaktifan Petugas, buka Riwayat, Laporan, dan Log Aktivitas. | Nama pengguna lama tetap muncul pada `Dibuat oleh`, `Dikembalikan oleh`, `Dibatalkan oleh`, dan audit log lama; proses regenerasi tidak menghapus riwayat transaksi. |

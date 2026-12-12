@@ -46,8 +46,8 @@ def render():
         st.metric("Transaksi selesai", stats["transaksi_selesai"])
         st.metric("Transaksi dibatalkan", stats["transaksi_dibatalkan"])
         st.metric(
-            "Total pendapatan denda",
-            f"Rp{int(stats['total_denda']):,}".replace(",", "."),
+                "Total Pendapatan (Sewa & Denda)",
+                f"Rp{int(stats['total_pendapatan']):,}".replace(",", "."),
         )
     st.caption(
         f"Jenis inventaris: {stats['inventaris']} · Total unit: {stats['unit']} · "
@@ -81,6 +81,10 @@ def render():
             "Dikembalikan oleh",
             "Dibatalkan oleh",
         ]
+        for column in ("Dikembalikan oleh", "Dibatalkan oleh"):
+            df[column] = df[column].map(
+                lambda value: "-" if pd.isna(value) or str(value).strip() == "" else value
+            )
         _render_recent_rentals_table(df)
     else:
         st.info("Belum ada transaksi penyewaan.")

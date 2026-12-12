@@ -1,4 +1,7 @@
 """Sewain: sistem penyewaan inventaris UKM."""
+import hashlib
+import hmac
+
 import streamlit as st
 
 st.set_page_config(
@@ -53,15 +56,18 @@ if not isinstance(current_user, dict):
     current_user = None
 else:
     current_user = db.get_user_by_id(current_user.get("id"))
-if not current_user or current_user.get("role") not in {
+if not current_user or current_user.get("status") != "Aktif" or current_user.get("role") not in {
     "petugas",
     "kepala",
     "owner",
 }:
-    st.session_state["logged_in"] = False
-    st.session_state.pop("current_user", None)
+    st.session_state.clear()
+    st.session_state["session_warning"] = (
+        "Akun Anda sudah dinonaktifkan (demisioner). "
+        "Hubungi Kepala Divisi Logistik aktif jika terjadi kesalahan."
+    )
     auth.render()
-    st.stop()
+    st.rerun()
 st.session_state["current_user"] = current_user
 
 RUTE = {
@@ -191,19 +197,39 @@ with st.sidebar:
             )
             change_password = st.form_submit_button("Simpan password")
         if change_password:
-            if new_password != confirm_password:
-                st.error("Password baru dan konfirmasi password harus sama persis.")
+            if not current_password or not new_password or not confirm_password:
+                st.error("Semua kolom kata sandi wajib diisi.")
             else:
-                try:
-                    db.change_password(
-                        current_user,
-                        current_password,
-                        new_password,
+                stored_user = db.query(
+                    "SELECT password_hash FROM users WHERE id=?",
+                    (current_user["id"],),
+                )
+                current_hash = hashlib.sha256(
+                    current_password.encode("utf-8")
+                ).hexdigest()
+                if (
+                    not stored_user
+                    or not hmac.compare_digest(
+                        stored_user[0]["password_hash"],
+                        current_hash,
                     )
-                except ValueError as error:
-                    st.error(str(error))
+                ):
+                    st.error("Password saat ini tidak sesuai.")
+                elif len(new_password) < 6:
+                    st.error("Password baru harus terdiri dari minimal 6 karakter.")
+                elif new_password != confirm_password:
+                    st.error("Konfirmasi password baru tidak cocok.")
                 else:
-                    st.success("Password berhasil diubah.")
+                    try:
+                        db.change_password(
+                            current_user,
+                            current_password,
+                            new_password,
+                        )
+                    except ValueError as error:
+                        st.error(str(error))
+                    else:
+                        st.success("Password berhasil diperbarui.")
     if st.button("Keluar / Logout", key="auth_logout", width="stretch"):
         st.session_state["logged_in"] = False
         st.session_state.pop("current_user", None)

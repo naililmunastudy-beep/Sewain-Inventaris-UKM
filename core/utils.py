@@ -2,16 +2,16 @@ import re
 
 HALAMAN = [
     "Dashboard",
-    "Dasbor KPI Owner",
+    "Inventaris",
+    "Data Penyewa",
     "Penyewaan Baru",
     "Pengembalian",
     "Riwayat Penyewaan",
     "Laporan",
-    "Inventaris",
-    "Data Penyewa",
-    "Tentang",
     "Log Aktivitas",
     "Manajemen Akun Pengguna",
+    "Tentang",
+    "Dasbor KPI Owner",
 ]
 
 DENDA_PER_HARI = 1500

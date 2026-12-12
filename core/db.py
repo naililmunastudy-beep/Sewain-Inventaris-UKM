@@ -449,13 +449,14 @@ def _require_role(actor, allowed_roles):
         raise PermissionError(PESAN_AKSES_DITOLAK)
     with connect() as conn:
         user = conn.execute(
-            "SELECT username,role FROM users WHERE id=?",
+            "SELECT username,role,status FROM users WHERE id=?",
             (actor["id"],),
         ).fetchone()
     if (
         user is None
         or user["username"] != actor.get("username")
         or user["role"] != actor.get("role")
+        or user["status"] != "Aktif"
     ):
         raise PermissionError(PESAN_AKSES_DITOLAK)
 
@@ -627,7 +628,7 @@ def verify_user(username, password):
     username_value = str(username or "").strip()
     with connect() as conn:
         user = conn.execute(
-            """SELECT id,nama_lengkap,username,password_hash,role,created_at
+            """SELECT id,nama_lengkap,username,password_hash,role,status,created_at
             FROM users WHERE username=?""",
             (username_value,),
         ).fetchone()
@@ -638,6 +639,9 @@ def verify_user(username, password):
                 "login_gagal",
                 "Percobaan login dengan username yang tidak terdaftar.",
             )
+            conn.commit()
+            return None
+        if user["status"] != "Aktif":
             conn.commit()
             return None
         password_hash = hashlib.sha256(str(password).encode("utf-8")).hexdigest()
@@ -662,6 +666,7 @@ def verify_user(username, password):
             "nama_lengkap": user["nama_lengkap"],
             "username": user["username"],
             "role": user["role"],
+            "status": user["status"],
             "created_at": user["created_at"],
         }
 
@@ -669,7 +674,7 @@ def verify_user(username, password):
 def get_user_by_id(user_id):
     with connect() as conn:
         user = conn.execute(
-            """SELECT id,nama_lengkap,username,role,created_at
+            """SELECT id,nama_lengkap,username,role,status,created_at
             FROM users WHERE id=?""",
             (user_id,),
         ).fetchone()
@@ -696,8 +701,8 @@ def register_user(nama_lengkap, username, password):
         try:
             cursor = conn.execute(
                 """INSERT INTO users
-                (nama_lengkap,username,password_hash,role)
-                VALUES(?,?,?,'petugas')""",
+                (nama_lengkap,username,password_hash,role,status)
+                VALUES(?,?,?,'petugas','Aktif')""",
                 (nama_value, username_value, password_hash),
             )
         except sqlite3.IntegrityError as error:
@@ -728,10 +733,18 @@ def create_managed_user(nama_lengkap, username, password, role, actor=None):
     if role not in {"petugas", "kepala", "owner"}:
         raise ValueError("Role pengguna tidak valid.")
     with connect() as conn:
+        old_holder = None
+        if role in {"kepala", "owner"}:
+            old_holder = conn.execute(
+                """SELECT id,nama_lengkap,username FROM users
+                WHERE role=? AND status='Aktif'
+                ORDER BY id LIMIT 1""",
+                (role,),
+            ).fetchone()
         try:
             cursor = conn.execute(
-                """INSERT INTO users(nama_lengkap,username,password_hash,role)
-                VALUES(?,?,?,?)""",
+                """INSERT INTO users(nama_lengkap,username,password_hash,role,status)
+                VALUES(?,?,?,?, 'Aktif')""",
                 (
                     nama_value,
                     username_value,
@@ -747,8 +760,25 @@ def create_managed_user(nama_lengkap, username, password, role, actor=None):
             "akun_dibuat",
             f"Akun {username_value} dibuat dengan role {role}.",
         )
+        if old_holder:
+            conn.execute(
+                "UPDATE users SET status='Nonaktif' WHERE id=?",
+                (old_holder["id"],),
+            )
+            holder_name = old_holder["nama_lengkap"]
+            _write_audit(
+                conn,
+                actor,
+                "serah_terima_jabatan",
+                f"Serah terima {role}: {holder_name} "
+                f"(akun {old_holder['username']}) dinonaktifkan; "
+                f"{nama_value} (akun {username_value}) ditetapkan sebagai {role}.",
+            )
         conn.commit()
-        return cursor.lastrowid
+        return {
+            "id": cursor.lastrowid,
+            "old_holder": dict(old_holder) if old_holder else None,
+        }
 
 
 def update_user_role(username, role, actor=None):
@@ -760,20 +790,87 @@ def update_user_role(username, role, actor=None):
         raise ValueError("Anda tidak dapat mengubah role akun sendiri.")
     with connect() as conn:
         user = conn.execute(
-            "SELECT role FROM users WHERE username=?", (username_value,)
+            "SELECT id,nama_lengkap,username,role,status FROM users WHERE username=?",
+            (username_value,),
         ).fetchone()
         if user is None:
             raise ValueError("Username tidak ditemukan.")
+        if user["status"] != "Aktif":
+            raise ValueError("Hanya akun aktif yang dapat diubah perannya.")
         previous_role = user["role"]
-        conn.execute(
-            "UPDATE users SET role=? WHERE username=?",
-            (role, username_value),
-        )
+        if role in {"kepala", "owner"}:
+            old_holder = conn.execute(
+                """SELECT id,nama_lengkap,username FROM users
+                WHERE role=? AND status='Aktif' AND id!=?
+                ORDER BY id LIMIT 1""",
+                (role, user["id"]),
+            ).fetchone()
+            conn.execute(
+                "UPDATE users SET status='Nonaktif' WHERE role=? AND status='Aktif' AND id!=?",
+                (role, user["id"]),
+            )
+            conn.execute(
+                "UPDATE users SET role=?,status='Aktif' WHERE id=?",
+                (role, user["id"]),
+            )
+            if old_holder:
+                _write_audit(
+                    conn,
+                    actor,
+                    "serah_terima_jabatan",
+                    f"Serah terima {role}: {old_holder['nama_lengkap']} "
+                    f"(akun {old_holder['username']}) dinonaktifkan; "
+                    f"{user['nama_lengkap']} (akun {username_value}) ditetapkan sebagai {role}.",
+                )
+            else:
+                _write_audit(
+                    conn,
+                    actor,
+                    "serah_terima_jabatan",
+                    f"Serah terima {role}: {user['nama_lengkap']} "
+                    f"(akun {username_value}) ditetapkan sebagai {role}.",
+                )
+        else:
+            conn.execute(
+                "UPDATE users SET role='petugas',status='Aktif' WHERE id=?",
+                (user["id"],),
+            )
         _write_audit(
             conn,
             actor,
             "role_diubah",
             f"Role akun {username_value} diubah dari {previous_role} menjadi {role}.",
+        )
+        conn.commit()
+        return dict(old_holder) if role in {"kepala", "owner"} and old_holder else None
+
+
+def set_user_status(username, status, actor=None):
+    _require_role(actor, {"kepala"})
+    username_value = str(username or "").strip()
+    if status not in {"Aktif", "Nonaktif"}:
+        raise ValueError("Status akun tidak valid.")
+    if username_value == actor.get("username"):
+        raise ValueError("Anda tidak dapat mengubah status akun Kepala yang sedang aktif sendiri.")
+    with connect() as conn:
+        user = conn.execute(
+            "SELECT id,nama_lengkap,username,role,status FROM users WHERE username=?",
+            (username_value,),
+        ).fetchone()
+        if user is None:
+            raise ValueError("Username tidak ditemukan.")
+        if user["role"] != "petugas":
+            raise ValueError("Status akun Kepala atau Owner hanya diubah melalui serah terima jabatan.")
+        conn.execute(
+            "UPDATE users SET status=? WHERE id=?",
+            (status, user["id"]),
+        )
+        _write_audit(
+            conn,
+            actor,
+            "status_akun_diubah",
+            f"Status akun {username_value} ({user['nama_lengkap']}) "
+            f"diubah dari {user['status']} menjadi {status}.",
         )
         conn.commit()
 
@@ -985,8 +1082,17 @@ def dashboard_stats(start_date=None, end_date=None):
                     WHERE p.tanggal_pinjam BETWEEN ? AND ?""",
                     period,
                 ).fetchone()[0],
+                "total_sewa": c.execute(
+                    """SELECT COALESCE(SUM(d.harga_satuan*d.jumlah),0)
+                    FROM peminjaman p
+                    JOIN detail_peminjaman d ON d.peminjaman_id=p.id
+                    WHERE p.status!='Dibatalkan'
+                      AND p.tanggal_pinjam BETWEEN ? AND ?""",
+                    period,
+                ).fetchone()[0],
             }
         )
+        stats["total_pendapatan"] = int(stats["total_sewa"]) + int(stats["total_denda"])
         return stats
 
 

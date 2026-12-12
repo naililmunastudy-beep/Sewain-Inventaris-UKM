@@ -80,6 +80,10 @@ def render():
             "Total pendapatan denda",
             f"Rp{int(stats['total_denda']):,}".replace(",", "."),
         )
+        st.metric(
+            "Total Pendapatan (Sewa & Denda)",
+            f"Rp{int(stats['total_pendapatan']):,}".replace(",", "."),
+        )
     st.caption(
         f"Periode laporan: {period[0]} s.d. {period[1]} · "
         f"Total unit inventaris: {stats['unit']} · "
@@ -116,6 +120,12 @@ def render():
             "returned_by","canceled_by","cancellation_reason","catatan",
         ]]
         df2["tanggal_pengembalian"] = df2["tanggal_pengembalian"].fillna("-")
+        for column in ("returned_by", "canceled_by"):
+            df2[column] = df2[column].map(
+                lambda value: "-"
+                if pd.isna(value) or str(value).strip() == ""
+                else value
+            )
         df2["lama_terlambat"] = df2["lama_terlambat"].map(
             lambda value: "-" if pd.isna(value) else int(value)
         )

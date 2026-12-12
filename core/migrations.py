@@ -31,6 +31,8 @@ def migrate_schema(conn):
           password_hash TEXT NOT NULL,
           role TEXT NOT NULL DEFAULT 'petugas'
             CHECK(role IN ('petugas','kepala','owner')),
+          status TEXT NOT NULL DEFAULT 'Aktif'
+            CHECK(status IN ('Aktif','Nonaktif')),
           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
     else:
@@ -53,6 +55,8 @@ def migrate_schema(conn):
               password_hash TEXT NOT NULL,
               role TEXT NOT NULL DEFAULT 'petugas'
                 CHECK(role IN ('petugas','kepala','owner')),
+              status TEXT NOT NULL DEFAULT 'Aktif'
+                CHECK(status IN ('Aktif','Nonaktif')),
               created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
             )""")
             if {"nama_lengkap", "username", "password_hash"}.issubset(user_columns):
@@ -65,14 +69,30 @@ def migrate_schema(conn):
                     else "CASE WHEN username='admin' THEN 'kepala' ELSE 'petugas' END"
                 )
                 user_id = "id" if "id" in user_columns else "NULL"
+                status = (
+                    "CASE WHEN status='Nonaktif' THEN 'Nonaktif' ELSE 'Aktif' END"
+                    if "status" in user_columns
+                    else "'Aktif'"
+                )
                 conn.execute(
                     f"""INSERT INTO users_migrated
-                    (id,nama_lengkap,username,password_hash,role,created_at)
-                    SELECT {user_id},nama_lengkap,username,password_hash,{role},
+                    (id,nama_lengkap,username,password_hash,role,status,created_at)
+                    SELECT {user_id},nama_lengkap,username,password_hash,{role},{status},
                            COALESCE({created_at},CURRENT_TIMESTAMP) FROM users"""
                 )
             conn.execute("DROP TABLE users")
             conn.execute("ALTER TABLE users_migrated RENAME TO users")
+    user_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(users)")
+    }
+    if "status" not in user_columns:
+        conn.execute(
+            "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'Aktif'"
+        )
+    conn.execute(
+        "UPDATE users SET status='Aktif' "
+        "WHERE status IS NULL OR status NOT IN ('Aktif','Nonaktif')"
+    )
 
     conn.execute(
         """CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -92,16 +112,18 @@ def migrate_schema(conn):
         for name, username, password, role in DEFAULT_USERS:
             conn.execute(
                 """INSERT INTO users
-                (nama_lengkap,username,password_hash,role) VALUES(?,?,?,?)
+                (nama_lengkap,username,password_hash,role,status) VALUES(?,?,?,?,?)
                 ON CONFLICT(username) DO UPDATE SET
                   nama_lengkap=excluded.nama_lengkap,
                   password_hash=excluded.password_hash,
-                  role=excluded.role""",
+                  role=excluded.role,
+                  status='Aktif'""",
                 (
                     name,
                     username,
                     hashlib.sha256(password.encode("utf-8")).hexdigest(),
                     role,
+                    "Aktif",
                 ),
             )
         conn.execute(

@@ -68,6 +68,45 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.assertIn("login_gagal", [row["aksi"] for row in actions])
         self.assertIn("password_diubah", [row["aksi"] for row in actions])
 
+    def test_status_and_single_active_role_are_enforced(self):
+        replacement = db.create_managed_user(
+            "Ketua Baru",
+            "ketua_baru",
+            "ketua123",
+            "kepala",
+            self.kepala,
+        )
+        active_heads = db.query(
+            "SELECT COUNT(*) AS total FROM users "
+            "WHERE role='kepala' AND status='Aktif'"
+        )[0]["total"]
+        nailil = db.query(
+            "SELECT status FROM users WHERE username='nailil'"
+        )[0]["status"]
+        self.assertEqual(active_heads, 1)
+        self.assertEqual(nailil, "Nonaktif")
+        self.assertIsNotNone(replacement["id"])
+        self.assertIsNone(db.verify_user("nailil", "nailil123"))
+
+        db.set_user_status("alvina", "Nonaktif", db.verify_user("ketua_baru", "ketua123"))
+        self.assertIsNone(db.verify_user("alvina", "alvina123"))
+        status = db.query(
+            "SELECT status FROM users WHERE username='alvina'"
+        )[0]["status"]
+        self.assertEqual(status, "Nonaktif")
+
+        active_kepala = db.verify_user("ketua_baru", "ketua123")
+        db.update_user_role("ayu", "owner", active_kepala)
+        active_owners = db.query(
+            "SELECT COUNT(*) AS total FROM users "
+            "WHERE role='owner' AND status='Aktif'"
+        )[0]["total"]
+        ayu_status = db.query(
+            "SELECT status FROM users WHERE username='ayu'"
+        )[0]["status"]
+        self.assertEqual(active_owners, 1)
+        self.assertEqual(ayu_status, "Aktif")
+
     def test_login_failure_is_logged_for_unknown_and_known_users(self):
         self.assertIsNone(db.verify_user("missing_user", "bad-password"))
         self.assertIsNone(db.verify_user("alvina", "bad-password"))
@@ -123,7 +162,10 @@ class DatabaseWorkflowTests(unittest.TestCase):
 
             self.assertEqual(status, "Selesai")
             self.assertEqual(
-                {"id", "nama_lengkap", "username", "password_hash", "role", "created_at"},
+                {
+                    "id", "nama_lengkap", "username", "password_hash",
+                    "role", "status", "created_at",
+                },
                 user_columns,
             )
             self.assertTrue(
