@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from views.common import header
+from views.common import header, require_roles
 
 
 ANGGOTA_PENYUSUN = [
@@ -14,6 +14,8 @@ ANGGOTA_PENYUSUN = [
 
 
 def render():
+    if not require_roles({"petugas", "kepala"}):
+        return
     header(
         "TENTANG",
         "Tentang Sewain",

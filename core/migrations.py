@@ -4,47 +4,110 @@ import hashlib
 from core.utils import DENDA_PER_HARI, PROGRAM_STUDI_PER_JURUSAN
 
 
+DEFAULT_USERS = (
+    ("Alvina Anggi", "alvina", "alvina123", "petugas"),
+    ("Mei Saroh", "meisaroh", "meisaroh123", "petugas"),
+    ("Nailil Muna", "nailil", "nailil123", "kepala"),
+    ("Ayu Wulandari", "ayu", "ayu123", "owner"),
+)
+
+LEGACY_DEFAULT_USERNAMES = (
+    "admin",
+    "admin1",
+    "petugas",
+    "kepala",
+    "owner",
+    "wulan",
+)
+
+
 def migrate_schema(conn):
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    conn.execute("""CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      nama_lengkap TEXT NOT NULL,
-      username TEXT UNIQUE NOT NULL,
-      password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'petugas' CHECK(role IN ('admin','petugas')),
-      recovery_hash TEXT,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )""")
-    user_columns = {
-        row[1] for row in conn.execute("PRAGMA table_info(users)")
-    }
-    if "role" not in user_columns:
-        conn.execute(
-            "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'petugas'"
+    if "users" not in tables:
+        conn.execute("""CREATE TABLE users (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          nama_lengkap TEXT NOT NULL,
+          username TEXT UNIQUE NOT NULL,
+          password_hash TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'petugas'
+            CHECK(role IN ('petugas','kepala','owner')),
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+    else:
+        user_columns = {
+            row[1] for row in conn.execute("PRAGMA table_info(users)")
+        }
+        user_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
+        ).fetchone()[0].casefold()
+        if (
+            not {"id", "nama_lengkap", "username", "password_hash", "role", "created_at"}
+            .issubset(user_columns)
+            or "'owner'" not in user_sql
+            or "'kepala'" not in user_sql
+        ):
+            conn.execute("""CREATE TABLE users_migrated (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              nama_lengkap TEXT NOT NULL,
+              username TEXT UNIQUE NOT NULL,
+              password_hash TEXT NOT NULL,
+              role TEXT NOT NULL DEFAULT 'petugas'
+                CHECK(role IN ('petugas','kepala','owner')),
+              created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )""")
+            if {"nama_lengkap", "username", "password_hash"}.issubset(user_columns):
+                created_at = "created_at" if "created_at" in user_columns else "CURRENT_TIMESTAMP"
+                role = (
+                    "CASE role WHEN 'admin' THEN 'kepala' "
+                    "WHEN 'kepala' THEN 'kepala' WHEN 'owner' THEN 'owner' "
+                    "ELSE 'petugas' END"
+                    if "role" in user_columns
+                    else "CASE WHEN username='admin' THEN 'kepala' ELSE 'petugas' END"
+                )
+                user_id = "id" if "id" in user_columns else "NULL"
+                conn.execute(
+                    f"""INSERT INTO users_migrated
+                    (id,nama_lengkap,username,password_hash,role,created_at)
+                    SELECT {user_id},nama_lengkap,username,password_hash,{role},
+                           COALESCE({created_at},CURRENT_TIMESTAMP) FROM users"""
+                )
+            conn.execute("DROP TABLE users")
+            conn.execute("ALTER TABLE users_migrated RENAME TO users")
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS schema_migrations (
+        version TEXT PRIMARY KEY,
+        applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )"""
+    )
+    account_migration = "official_personnel_accounts_v1"
+    if conn.execute(
+        "SELECT 1 FROM schema_migrations WHERE version=?",
+        (account_migration,),
+    ).fetchone() is None:
+        conn.executemany(
+            "DELETE FROM users WHERE username=?",
+            ((username,) for username in LEGACY_DEFAULT_USERNAMES),
         )
-    if "recovery_hash" not in user_columns:
-        conn.execute("ALTER TABLE users ADD COLUMN recovery_hash TEXT")
-    conn.execute(
-        """INSERT OR IGNORE INTO users
-        (nama_lengkap,username,password_hash,role) VALUES(?,?,?,'admin')""",
-        (
-            "Admin UKM",
-            "admin",
-            hashlib.sha256("admin123".encode("utf-8")).hexdigest(),
-        ),
-    )
-    conn.execute(
-        "UPDATE users SET role='admin' WHERE username='admin'"
-    )
-    conn.execute(
-        """INSERT OR IGNORE INTO users
-        (nama_lengkap,username,password_hash,role) VALUES(?,?,?,'petugas')""",
-        (
-            "Petugas UKM",
-            "petugas",
-            hashlib.sha256("petugas123".encode("utf-8")).hexdigest(),
-        ),
-    )
+        for name, username, password, role in DEFAULT_USERS:
+            conn.execute(
+                """INSERT INTO users
+                (nama_lengkap,username,password_hash,role) VALUES(?,?,?,?)
+                ON CONFLICT(username) DO UPDATE SET
+                  nama_lengkap=excluded.nama_lengkap,
+                  password_hash=excluded.password_hash,
+                  role=excluded.role""",
+                (
+                    name,
+                    username,
+                    hashlib.sha256(password.encode("utf-8")).hexdigest(),
+                    role,
+                ),
+            )
+        conn.execute(
+            "INSERT INTO schema_migrations(version) VALUES(?)",
+            (account_migration,),
+        )
     conn.execute("""CREATE TABLE IF NOT EXISTS audit_logs (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       waktu TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -174,11 +237,24 @@ def migrate_schema(conn):
         ("returned_by", "TEXT"),
         ("canceled_by", "TEXT"),
         ("cancellation_reason", "TEXT NOT NULL DEFAULT ''"),
+        ("alasan_batal", "TEXT NOT NULL DEFAULT ''"),
     ):
         if column not in loan_columns:
             conn.execute(
                 f"ALTER TABLE peminjaman ADD COLUMN {column} {definition}"
             )
+    loan_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(peminjaman)")
+    }
+    if "cancellation_reason" in loan_columns and "alasan_batal" in loan_columns:
+        conn.execute(
+            """UPDATE peminjaman SET alasan_batal=cancellation_reason
+            WHERE alasan_batal='' AND cancellation_reason!=''"""
+        )
+        conn.execute(
+            """UPDATE peminjaman SET cancellation_reason=alasan_batal
+            WHERE cancellation_reason='' AND alasan_batal!=''"""
+        )
     conn.execute(
         "UPDATE peminjaman SET status='Selesai' WHERE status='Dikembalikan'"
     )

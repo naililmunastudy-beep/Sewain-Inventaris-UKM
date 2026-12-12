@@ -50,21 +50,24 @@ Aplikasi akan terbuka di browser. Pengaturan otomatis ini berlaku untuk terminal
 Aplikasi meminta pengguna masuk sebelum menampilkan menu utama. Database SQLite
 berada di `core/sewain.db` dan dibuat otomatis dari data contoh jika belum tersedia.
 
-Untuk uji coba awal, gunakan akun bawaan:
+Untuk uji coba awal, gunakan akun personel resmi:
 
-- Admin: `admin` / `admin123`
-- Petugas: `petugas` / `petugas123`
+- Alvina Anggi (Petugas): `alvina` / `alvina123`
+- Mei Saroh (Petugas): `meisaroh` / `meisaroh123`
+- Nailil Muna (Kepala): `nailil` / `nailil123`
+- Ayu Wulandari (Owner): `ayu` / `ayu123`
 
-Password disimpan dalam bentuk hash SHA-256. Pengguna dapat mendaftar sebagai
-petugas, mengganti password saat login, dan menggunakan fitur reset password
-dengan kode pemulihan rahasia yang hanya ditampilkan setelah akun dibuat atau
-password direset. Admin dapat mereset akun melalui menu Log Aktivitas. Akun
-bawaan tidak memiliki kode pemulihan awal, sehingga resetnya dilakukan Admin.
+Password disimpan sebagai hash SHA-256. Pengguna dapat mendaftar sebagai
+petugas dan mengganti sandi sendiri dari sidebar setelah memasukkan sandi saat
+ini. Database lama dimigrasikan tanpa menghapus transaksi atau stok; akun
+bawaan lama diganti dengan empat akun personel resmi.
 
-Admin memiliki akses seluruh menu, termasuk pengelolaan master dan log aktivitas.
-Petugas dapat mencatat penyewaan/pengembalian, melihat riwayat, serta mengunduh
-laporan, tetapi tidak dapat mengubah data master atau membatalkan nota. Semua
-aksi stok dan transaksi dicatat pada audit log.
+`Petugas` mencatat penyewa, menjalankan penyewaan dan pengembalian, serta hanya
+dapat melihat inventaris. `Kepala` mengelola master inventaris dan akun,
+mengoreksi transaksi dengan pembatalan beralasan, dan melihat jejak aktivitas.
+`Owner` hanya mendapat dasbor KPI read-only dan laporan strategis. Aksi login,
+transaksi, stok, akun, dan sandi dicatat pada audit log yang hanya dapat dibuka
+oleh Kepala.
 
 Lihat [TESTING.md](./TESTING.md) untuk skenario uji demo dan perintah menjalankan
 pengujian otomatis.

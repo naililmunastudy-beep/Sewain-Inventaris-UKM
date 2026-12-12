@@ -10,6 +10,7 @@ from views.common import (
     format_rupiah_column,
     header,
     loan_rows,
+    require_roles,
 )
 
 
@@ -63,6 +64,8 @@ def _render_inventory_report(rows):
     )
 
 def render():
+    if not require_roles({"kepala"}):
+        return
     header("LAPORAN & EKSPOR","Laporan","Ringkasan data yang dapat diunduh untuk dokumentasi administrasi.")
     period = date_period_filter("report")
     if period is None:
@@ -93,7 +96,17 @@ def render():
         _render_inventory_report(inv)
         st.download_button("Unduh inventaris (CSV)",df.to_csv(index=False).encode("utf-8-sig"),"laporan_inventaris.csv","text/csv")
     st.markdown("### Laporan penyewaan")
-    loans=loan_rows("p.tanggal_pinjam BETWEEN ? AND ?", period)
+    status_filter = st.selectbox(
+        "Filter status penyewaan",
+        ["Semua", "Dipinjam", "Selesai", "Dibatalkan"],
+        key="report_status_filter",
+    )
+    loan_where = "p.tanggal_pinjam BETWEEN ? AND ?"
+    loan_params = list(period)
+    if status_filter != "Semua":
+        loan_where += " AND p.status=?"
+        loan_params.append(status_filter)
+    loans=loan_rows(loan_where, tuple(loan_params))
     if loans:
         df2=pd.DataFrame(loans)
         df2=df2[[

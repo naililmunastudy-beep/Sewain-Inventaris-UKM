@@ -18,7 +18,7 @@ la
 ## 4. Akses Pengguna
 - Pengguna harus masuk melalui halaman autentikasi sebelum menu utama ditampilkan.
 - Akun disimpan di SQLite; password disimpan sebagai hash SHA-256.
-- Akun admin awal: username `admin`, password `admin123` (untuk uji coba lokal).
+- Akun awal: `alvina`, `meisaroh`, `nailil`, dan `ayu` sesuai TESTING.md.
 
 ## 5. Acuan Perancangan
 - Seluruh alur dan fitur merujuk pada dokumen PDF perancangan di folder project.

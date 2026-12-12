@@ -7,6 +7,14 @@ def header(kicker, title, subtitle):
     st.markdown(f'<div class="page-kicker">{kicker}</div><h1>{title}</h1><div class="page-intro">{subtitle}</div>', unsafe_allow_html=True)
 
 
+def require_roles(roles):
+    user = st.session_state.get("current_user")
+    if not isinstance(user, dict) or user.get("role") not in roles:
+        st.error(db.PESAN_AKSES_DITOLAK)
+        return False
+    return True
+
+
 def date_period_filter(key_prefix):
     today = date.today()
     start_default = today.replace(day=1)
@@ -82,9 +90,9 @@ def format_rupiah_column(values):
 
 def loan_rows(where="", params=()):
     return db.query("""
-      SELECT p.id,p.kode,m.nim,m.nama,p.tanggal_pinjam,p.tanggal_rencana_kembali,
+      SELECT p.id,p.kode,p.mahasiswa_id,m.nim,m.nama,p.tanggal_pinjam,p.tanggal_rencana_kembali,
       p.status,p.catatan,p.created_by,p.returned_by,p.canceled_by,
-      p.cancellation_reason,
+      COALESCE(NULLIF(p.alasan_batal,''),p.cancellation_reason) AS cancellation_reason,
       r.tanggal_pengembalian,r.lama_terlambat,r.total_denda,
       r.status_pengembalian,r.kondisi_barang AS kondisi_pengembalian,
       r.catatan AS catatan_pengembalian,

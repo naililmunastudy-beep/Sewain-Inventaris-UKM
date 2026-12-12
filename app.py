@@ -15,8 +15,10 @@ from views import (
     auth,
     dashboard,
     data_penyewa,
+    dasbor_owner,
     inventaris,
     laporan,
+    manajemen_akun,
     penyewaan_baru,
     pengembalian,
     riwayat,
@@ -42,31 +44,64 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-RUTE = {
-    HALAMAN[0]: dashboard.render,
-    HALAMAN[1]: penyewaan_baru.render,
-    HALAMAN[2]: pengembalian.render,
-    HALAMAN[3]: riwayat.render,
-    HALAMAN[4]: laporan.render,
-    HALAMAN[5]: inventaris.render,
-    HALAMAN[6]: data_penyewa.render,
-    HALAMAN[7]: tentang.render,
-    HALAMAN[8]: audit_log.render,
-}
-
 if not st.session_state["logged_in"]:
     auth.render()
     st.stop()
 
 current_user = st.session_state.get("current_user")
-if not isinstance(current_user, dict) or current_user.get("role") not in {
-    "admin",
+if not isinstance(current_user, dict):
+    current_user = None
+else:
+    current_user = db.get_user_by_id(current_user.get("id"))
+if not current_user or current_user.get("role") not in {
     "petugas",
+    "kepala",
+    "owner",
 }:
     st.session_state["logged_in"] = False
     st.session_state.pop("current_user", None)
     auth.render()
     st.stop()
+st.session_state["current_user"] = current_user
+
+RUTE = {
+    "Dashboard": dashboard.render,
+    "Dasbor KPI Owner": dasbor_owner.render,
+    "Penyewaan Baru": penyewaan_baru.render,
+    "Pengembalian": pengembalian.render,
+    "Riwayat Penyewaan": riwayat.render,
+    "Laporan": laporan.render,
+    "Inventaris": inventaris.render,
+    "Data Penyewa": data_penyewa.render,
+    "Tentang": tentang.render,
+    "Log Aktivitas": audit_log.render,
+    "Manajemen Akun Pengguna": manajemen_akun.render,
+}
+
+operational_pages = {
+    "Dashboard",
+    "Penyewaan Baru",
+    "Pengembalian",
+    "Riwayat Penyewaan",
+    "Inventaris",
+    "Data Penyewa",
+}
+kepala_pages = operational_pages | {
+    "Laporan",
+    "Tentang",
+    "Log Aktivitas",
+    "Manajemen Akun Pengguna",
+}
+allowed_pages = {
+    "petugas": operational_pages,
+    "kepala": kepala_pages,
+    "owner": {"Dasbor KPI Owner"},
+}[current_user["role"]]
+default_page = (
+    "Dasbor KPI Owner"
+    if current_user["role"] == "owner"
+    else "Dashboard"
+)
 
 
 def _navigasi(halaman):
@@ -75,49 +110,47 @@ def _navigasi(halaman):
     st.session_state["nav"] = halaman
 
 
-st.session_state.setdefault("nav", HALAMAN[0])
-allowed_for_petugas = {
-    HALAMAN[0],
-    HALAMAN[1],
-    HALAMAN[2],
-    HALAMAN[3],
-    HALAMAN[4],
-    HALAMAN[5],
-    HALAMAN[7],
-}
-allowed_pages = (
-    set(RUTE)
-    if current_user.get("role") == "admin"
-    else allowed_for_petugas
-)
+st.session_state.setdefault("nav", default_page)
 if st.session_state["nav"] not in allowed_pages:
-    st.session_state["nav"] = HALAMAN[0]
+    st.session_state["nav"] = default_page
+
+ikon_navigasi = {
+    "Dashboard": ":material/dashboard:",
+    "Dasbor KPI Owner": ":material/monitoring:",
+    "Penyewaan Baru": ":material/post_add:",
+    "Pengembalian": ":material/assignment_return:",
+    "Riwayat Penyewaan": ":material/history:",
+    "Laporan": ":material/analytics:",
+    "Inventaris": ":material/inventory_2:",
+    "Data Penyewa": ":material/groups:",
+    "Tentang": ":material/info:",
+    "Log Aktivitas": ":material/manage_search:",
+    "Manajemen Akun Pengguna": ":material/manage_accounts:",
+}
+role_labels = {
+    "petugas": "Petugas",
+    "kepala": "Kepala",
+    "owner": "Owner",
+}
+
 with st.sidebar:
-    st.markdown("""
+    st.markdown(
+        """
         <div class="brand">
             <div class="brand-logo"><span class="material-symbols-rounded">inventory_2</span></div>
             <div><div class="brand-name">Sewain</div><div class="brand-sub">INVENTARIS • UKM</div></div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+        unsafe_allow_html=True,
+    )
     st.markdown("### Menu Utama")
-    ikon_navigasi = [
-        ":material/dashboard:",
-        ":material/post_add:",
-        ":material/assignment_return:",
-        ":material/history:",
-        ":material/analytics:",
-        ":material/inventory_2:",
-        ":material/groups:",
-        ":material/info:",
-        ":material/manage_search:",
-    ]
-    for halaman, ikon in zip(HALAMAN, ikon_navigasi):
+    for halaman in HALAMAN:
         if halaman not in allowed_pages:
             continue
         st.button(
             halaman,
             key=f"nav_{halaman}",
-            icon=ikon,
+            icon=ikon_navigasi[halaman],
             type="primary" if st.session_state["nav"] == halaman else "secondary",
             width="stretch",
             on_click=_navigasi,
@@ -131,10 +164,15 @@ with st.sidebar:
     )
     st.divider()
     st.caption("Pengguna aktif")
-    st.text(current_user["nama_lengkap"])
-    role_label = "Admin" if current_user["role"] == "admin" else "Petugas"
-    st.caption(f"@{current_user['username']} · {role_label}")
-    with st.expander("Ganti password"):
+    st.markdown(f"**{current_user['nama_lengkap']}**")
+    st.caption(f"@{current_user['username']}")
+    st.markdown(
+        f'<span style="display:inline-block;padding:3px 9px;border-radius:999px;'
+        f'background:#ffffff24;font-size:12px;font-weight:700">'
+        f'{role_labels[current_user["role"]]}</span>',
+        unsafe_allow_html=True,
+    )
+    with st.expander("Ganti sandi sendiri"):
         with st.form("change_password_form"):
             current_password = st.text_input(
                 "Password saat ini",
@@ -170,7 +208,7 @@ with st.sidebar:
         st.session_state["logged_in"] = False
         st.session_state.pop("current_user", None)
         st.session_state["auth_page"] = "login"
-        st.session_state["nav"] = HALAMAN[0]
+        st.session_state["nav"] = default_page
         st.rerun()
 
 RUTE[st.session_state["nav"]]()

@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 from core import db
-from views.common import date_period_filter, header, loan_rows
+from views.common import date_period_filter, header, loan_rows, require_roles
 
 
 def _render_recent_rentals_table(frame):
@@ -33,6 +33,8 @@ def _render_recent_rentals_table(frame):
     )
 
 def render():
+    if not require_roles({"petugas", "kepala"}):
+        return
     header("RINGKASAN","Dashboard","Ringkasan inventaris dan aktivitas penyewaan UKM.")
     period = date_period_filter("dashboard")
     if period is None:

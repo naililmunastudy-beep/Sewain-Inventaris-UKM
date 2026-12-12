@@ -16,25 +16,27 @@ def _show_login():
     username = st.text_input("Username", key="login_username")
     password = st.text_input("Password", type="password", key="login_password")
 
-    if st.button(
-        "Lupa Password?",
-        key="auth_forgot",
-        type="tertiary",
-        width="content",
-    ):
-        _set_auth_page("forgot")
-        st.rerun()
-
     if st.button("MASUK", key="auth_login", type="primary", width="stretch"):
         if not username or not password:
             st.error("Username dan password wajib diisi.")
             return
         user = db.verify_user(username, password)
         if user is None:
-            st.error("Username atau password yang Anda masukkan salah.")
+            exists = db.query(
+                "SELECT 1 FROM users WHERE username=?",
+                (username.strip(),),
+            )
+            st.error(
+                "Password yang Anda masukkan salah."
+                if exists
+                else "Username tidak ditemukan."
+            )
             return
         st.session_state["logged_in"] = True
         st.session_state["current_user"] = user
+        st.session_state["nav"] = (
+            "Dasbor KPI Owner" if user["role"] == "owner" else "Dashboard"
+        )
         st.session_state.pop("auth_notice", None)
         st.session_state.pop("auth_recovery_code", None)
         st.rerun()
@@ -82,12 +84,11 @@ def _show_register():
             st.error("Password dan konfirmasi password harus sama persis.")
             return
         try:
-            account = db.register_user(nama_lengkap, username, password)
+            db.register_user(nama_lengkap, username, password)
         except ValueError as error:
             st.error(str(error))
             return
         st.session_state["auth_notice"] = "Akun berhasil didaftarkan. Silakan masuk."
-        st.session_state["auth_recovery_code"] = account["recovery_code"]
         _set_auth_page("login")
         st.rerun()
 
@@ -95,68 +96,6 @@ def _show_register():
     if st.button(
         "Masuk di sini",
         key="auth_register_back",
-        type="tertiary",
-        width="stretch",
-    ):
-        _set_auth_page("login")
-        st.rerun()
-
-
-def _show_forgot_password():
-    username = st.text_input("Username terdaftar", key="reset_username")
-    recovery_code = st.text_input(
-        "Kode pemulihan",
-        key="reset_recovery_code",
-    )
-    password = st.text_input(
-        "Password Baru",
-        type="password",
-        key="reset_password",
-    )
-    confirm_password = st.text_input(
-        "Konfirmasi Password Baru",
-        type="password",
-        key="reset_confirm_password",
-    )
-
-    if st.button(
-        "RESET PASSWORD",
-        key="auth_reset",
-        type="primary",
-        width="stretch",
-    ):
-        if not username:
-            st.error("Username wajib diisi.")
-            return
-        if any(character.isspace() for character in username):
-            st.error("Username tidak boleh mengandung spasi.")
-            return
-        if not recovery_code.strip():
-            st.error("Kode pemulihan wajib diisi.")
-            return
-        if len(password) < 6:
-            st.error("Password baru harus terdiri dari minimal 6 karakter.")
-            return
-        if password != confirm_password:
-            st.error("Password baru dan konfirmasi password harus sama persis.")
-            return
-        try:
-            next_recovery_code = db.reset_password(
-                username,
-                recovery_code,
-                password,
-            )
-        except ValueError as error:
-            st.error(str(error))
-            return
-        st.session_state["auth_notice"] = "Password berhasil direset. Silakan masuk."
-        st.session_state["auth_recovery_code"] = next_recovery_code
-        _set_auth_page("login")
-        st.rerun()
-
-    if st.button(
-        "Kembali ke halaman Masuk",
-        key="auth_reset_back",
         type="tertiary",
         width="stretch",
     ):
@@ -215,20 +154,13 @@ def render():
             display: flex;
             justify-content: center;
         }
-        .st-key-auth_forgot button,
         .st-key-auth_register_link button,
-        .st-key-auth_register_back button,
-        .st-key-auth_reset_back button {
+        .st-key-auth_register_back button {
             color: #1e3a8a !important;
             font-weight: 700;
         }
-        .st-key-auth_forgot button {
-            padding: 0;
-            min-height: 1.5rem;
-        }
         .st-key-auth_login button,
-        .st-key-auth_register button,
-        .st-key-auth_reset button {
+        .st-key-auth_register button {
             background: #1e3a8a !important;
             border-color: #1e3a8a !important;
         }
@@ -258,7 +190,6 @@ def render():
             titles = {
                 "login": "Selamat Datang di SEWAIN",
                 "register": "Daftar Akun Sewain",
-                "forgot": "Lupa Password",
             }
             if page not in titles:
                 page = "login"
@@ -272,23 +203,7 @@ def render():
             notice = st.session_state.pop("auth_notice", None)
             if notice:
                 st.success(notice)
-            recovery_code = st.session_state.get("auth_recovery_code")
-            if recovery_code:
-                st.warning(
-                    "Simpan kode pemulihan berikut. Kode ini hanya ditampilkan "
-                    "setelah akun dibuat atau password direset."
-                )
-                st.code(recovery_code)
-                if st.button(
-                    "Saya sudah menyimpan kode pemulihan",
-                    key="dismiss_recovery_code",
-                ):
-                    st.session_state.pop("auth_recovery_code", None)
-                    st.rerun()
-
             if page == "login":
                 _show_login()
-            elif page == "register":
-                _show_register()
             else:
-                _show_forgot_password()
+                _show_register()

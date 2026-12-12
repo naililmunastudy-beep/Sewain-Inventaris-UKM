@@ -3,7 +3,7 @@ import streamlit as st
 
 from core import db
 from core.utils import PROGRAM_STUDI_PER_JURUSAN, validasi_penyewa
-from views.common import header
+from views.common import header, require_roles
 
 
 EDIT_ACTION_KEY = "penyewa_edit_action"
@@ -38,7 +38,7 @@ def _tutup_dialog_edit_penyewa():
     st.session_state.pop(EDIT_DIALOG_KEY, None)
 
 
-def _render_penyewa_table(rows):
+def _render_penyewa_table(rows, can_manage):
     frame = pd.DataFrame(rows)
     if frame.empty:
         frame = pd.DataFrame(
@@ -77,7 +77,8 @@ def _render_penyewa_table(rows):
             ]
         ]
 
-    frame["EDIT"] = ":material/edit:"
+    if can_manage:
+        frame["EDIT"] = ":material/edit:"
     penyewa_ids = frame.pop("id").tolist()
     st.markdown(
         """
@@ -92,32 +93,34 @@ def _render_penyewa_table(rows):
         """,
         unsafe_allow_html=True,
     )
+    column_config = {
+        "NIM": st.column_config.TextColumn("NIM", alignment="center"),
+        "NAMA": st.column_config.TextColumn("NAMA", alignment="left"),
+        "JURUSAN": st.column_config.TextColumn("JURUSAN", alignment="left"),
+        "PROGRAM STUDI": st.column_config.TextColumn("PROGRAM STUDI", alignment="left"),
+        "NO TELEPON": st.column_config.TextColumn("NO TELEPON", alignment="center"),
+        "EMAIL": st.column_config.TextColumn("EMAIL", alignment="left"),
+        "JUMLAH TRANSAKSI": st.column_config.NumberColumn(
+            "JUMLAH TRANSAKSI",
+            format="%d",
+            alignment="center",
+        ),
+        "STATUS DATA": st.column_config.TextColumn("STATUS DATA", alignment="center"),
+    }
+    if can_manage:
+        column_config["EDIT"] = st.column_config.ButtonColumn(
+            "EDIT",
+            width="small",
+            type="tertiary",
+            alignment="center",
+            key=EDIT_ACTION_KEY,
+            on_click=_pilih_penyewa_untuk_diedit,
+            args=(penyewa_ids,),
+        )
     st.dataframe(
         frame,
         alt="Daftar data penyewa",
-        column_config={
-            "NIM": st.column_config.TextColumn("NIM", alignment="center"),
-            "NAMA": st.column_config.TextColumn("NAMA", alignment="left"),
-            "JURUSAN": st.column_config.TextColumn("JURUSAN", alignment="left"),
-            "PROGRAM STUDI": st.column_config.TextColumn("PROGRAM STUDI", alignment="left"),
-            "NO TELEPON": st.column_config.TextColumn("NO TELEPON", alignment="center"),
-            "EMAIL": st.column_config.TextColumn("EMAIL", alignment="left"),
-            "JUMLAH TRANSAKSI": st.column_config.NumberColumn(
-                "JUMLAH TRANSAKSI",
-                format="%d",
-                alignment="center",
-            ),
-            "STATUS DATA": st.column_config.TextColumn("STATUS DATA", alignment="center"),
-            "EDIT": st.column_config.ButtonColumn(
-                "EDIT",
-                width="small",
-                type="tertiary",
-                alignment="center",
-                key=EDIT_ACTION_KEY,
-                on_click=_pilih_penyewa_untuk_diedit,
-                args=(penyewa_ids,),
-            ),
-        },
+        column_config=column_config,
         width="stretch",
         hide_index=True,
     )
@@ -209,21 +212,26 @@ def _edit_penyewa_dialog_body(penyewa_id, dialog_key):
 
 
 def render():
-    if st.session_state.get("current_user", {}).get("role") != "admin":
-        st.error(db.PESAN_AKSES_DITOLAK)
+    if not require_roles({"petugas", "kepala"}):
         return
+    can_manage = st.session_state["current_user"]["role"] == "kepala"
     header(
         "MASTER DATA",
         "Data Penyewa",
-        "Kelola data master penyewa sebagai acuan utama untuk seluruh transaksi.",
+        (
+            "Catat data penyewa sebagai acuan transaksi operasional."
+            if not can_manage
+            else "Kelola data master penyewa sebagai acuan utama untuk seluruh transaksi."
+        ),
     )
     keyword = st.text_input("Pencarian", placeholder="Cari nama atau NIM", key="penyewa_search")
     rows = db.list_penyewa(keyword)
-    _render_penyewa_table(rows)
-    editing_id = st.session_state.get(EDITING_ID_KEY)
-    dialog_key = st.session_state.get(EDIT_DIALOG_KEY)
-    if editing_id is not None and dialog_key is not None:
-        _edit_penyewa_dialog(editing_id, dialog_key)
+    _render_penyewa_table(rows, can_manage)
+    if can_manage:
+        editing_id = st.session_state.get(EDITING_ID_KEY)
+        dialog_key = st.session_state.get(EDIT_DIALOG_KEY)
+        if editing_id is not None and dialog_key is not None:
+            _edit_penyewa_dialog(editing_id, dialog_key)
 
     st.markdown("### Tambah penyewa")
     form_version = st.session_state.get("penyewa_add_form_version", 0)
@@ -276,37 +284,38 @@ def render():
                 st.toast("Penyewa baru berhasil ditambahkan.")
                 st.rerun()
 
-    with st.expander("Hapus penyewa"):
-        daftar_hapus = db.query(
-            "SELECT id,nim,nama FROM mahasiswa ORDER BY nama COLLATE NOCASE, nim"
-        )
-        if not daftar_hapus:
-            st.info("Belum ada penyewa yang bisa dihapus.")
-        else:
-            target_hapus = st.selectbox(
-                "Pilih penyewa",
-                daftar_hapus,
-                format_func=lambda row: f"{row['nim']} - {row['nama']}",
-                key="penyewa_hapus_selected",
+    if can_manage:
+        with st.expander("Hapus penyewa"):
+            daftar_hapus = db.query(
+                "SELECT id,nim,nama FROM mahasiswa ORDER BY nama COLLATE NOCASE, nim"
             )
-            konfirmasi = st.checkbox(
-                "Saya yakin ingin menghapus penyewa ini.",
-                key=f"penyewa_hapus_confirm_{target_hapus['id']}",
-            )
-            if st.button(
-                "Hapus penyewa",
-                disabled=not konfirmasi,
-                key=f"penyewa_hapus_button_{target_hapus['id']}",
-            ):
-                try:
-                    db.hapus_penyewa(
-                        target_hapus["id"],
-                        st.session_state["current_user"],
-                    )
-                except PermissionError as error:
-                    st.error(str(error))
-                except ValueError as error:
-                    st.error(str(error))
-                else:
-                    st.toast("Penyewa berhasil dihapus.")
-                    st.rerun()
+            if not daftar_hapus:
+                st.info("Belum ada penyewa yang bisa dihapus.")
+            else:
+                target_hapus = st.selectbox(
+                    "Pilih penyewa",
+                    daftar_hapus,
+                    format_func=lambda row: f"{row['nim']} - {row['nama']}",
+                    key="penyewa_hapus_selected",
+                )
+                konfirmasi = st.checkbox(
+                    "Saya yakin ingin menghapus penyewa ini.",
+                    key=f"penyewa_hapus_confirm_{target_hapus['id']}",
+                )
+                if st.button(
+                    "Hapus penyewa",
+                    disabled=not konfirmasi,
+                    key=f"penyewa_hapus_button_{target_hapus['id']}",
+                ):
+                    try:
+                        db.hapus_penyewa(
+                            target_hapus["id"],
+                            st.session_state["current_user"],
+                        )
+                    except PermissionError as error:
+                        st.error(str(error))
+                    except ValueError as error:
+                        st.error(str(error))
+                    else:
+                        st.toast("Penyewa berhasil dihapus.")
+                        st.rerun()

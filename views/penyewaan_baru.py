@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from PIL import Image, ImageDraw, ImageFont
 from core import db
 from core.utils import PROGRAM_STUDI_PER_JURUSAN
-from views.common import format_rupiah_column, header
+from views.common import format_rupiah_column, header, require_roles
 
 def _reset_loan_program_studi():
     st.session_state.pop("loan_program_studi", None)
@@ -345,6 +345,8 @@ def _nota(kode):
         st.rerun()
 
 def render():
+    if not require_roles({"petugas", "kepala"}):
+        return
     if st.session_state.pop("_reset_loan_form", False):
         _clear_previous_loan()
 

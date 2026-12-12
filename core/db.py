@@ -1,7 +1,6 @@
 import hashlib
 import hmac
 import os
-import secrets
 import sqlite3
 import re
 from pathlib import Path
@@ -34,7 +33,7 @@ PREFIX_KATEGORI = {
 }
 KONDISI_BARANG = ("Baik", "Rusak Ringan", "Rusak Berat")
 PESAN_AKSES_DITOLAK = (
-    "Akses ditolak: Hanya Admin yang memiliki izin untuk aksi ini."
+    "Akses ditolak: Anda tidak memiliki izin untuk tindakan ini."
 )
 KATEGORI_SEED = (
     ("KAT-001", "Atribut", "Pakaian khusus, identitas panitia, dan kostum pementasan."),
@@ -217,7 +216,7 @@ def _next_category_code(conn):
 
 
 def create_category(nama, keterangan, actor=None):
-    _require_role(actor, {"admin"})
+    _require_role(actor, {"kepala"})
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
         kode = _next_category_code(conn)
@@ -225,12 +224,16 @@ def create_category(nama, keterangan, actor=None):
             "INSERT INTO kategori(kode,nama,keterangan) VALUES(?,?,?)",
             (kode, nama, keterangan),
         )
+        _write_audit(
+            conn, actor, "barang_diubah",
+            f"Kategori {kode} - {nama} ditambahkan.",
+        )
         conn.commit()
         return kode, cursor.lastrowid
 
 
 def delete_category(kategori_id, actor=None):
-    _require_role(actor, {"admin"})
+    _require_role(actor, {"kepala"})
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
         count = conn.execute(
@@ -241,14 +244,23 @@ def delete_category(kategori_id, actor=None):
             raise ValueError(
                 f"Kategori tidak dapat dihapus karena masih digunakan oleh {count} barang."
             )
+        category = conn.execute(
+            "SELECT kode,nama FROM kategori WHERE id=?", (kategori_id,)
+        ).fetchone()
+        if category is None:
+            raise ValueError("Kategori inventaris tidak ditemukan.")
         conn.execute("DELETE FROM kategori WHERE id=?", (kategori_id,))
+        _write_audit(
+            conn, actor, "barang_diubah",
+            f"Kategori {category['kode']} - {category['nama']} dihapus.",
+        )
         conn.commit()
 
 
 def create_inventory(
     nama, kategori_id, jumlah, harga, kondisi, lokasi, actor=None
 ):
-    _require_role(actor, {"admin"})
+    _require_role(actor, {"kepala"})
     kondisi = normalisasi_kondisi_barang(kondisi)
     if int(jumlah) < 1 or int(harga) < 0:
         raise ValueError("Jumlah barang harus minimal 1 dan harga tidak boleh negatif.")
@@ -276,7 +288,7 @@ def create_inventory(
 def update_inventory(
     inventory_id, nama, kategori_id, jumlah, harga, kondisi, lokasi, actor=None
 ):
-    _require_role(actor, {"admin"})
+    _require_role(actor, {"kepala"})
     kondisi = normalisasi_kondisi_barang(kondisi)
     if int(jumlah) < 1 or int(harga) < 0:
         raise ValueError("Jumlah barang harus minimal 1 dan harga tidak boleh negatif.")
@@ -325,12 +337,18 @@ def update_inventory(
                 f"{int(jumlah)} unit; tersedia {current['tersedia']} menjadi "
                 f"{int(jumlah) - borrowed} unit.",
             )
+        _write_audit(
+            conn,
+            actor,
+            "barang_diubah",
+            f"Data barang {kode} diperbarui.",
+        )
         conn.commit()
         return kode
 
 
 def delete_inventory(inventory_id, actor=None):
-    _require_role(actor, {"admin"})
+    _require_role(actor, {"kepala"})
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
         item = conn.execute(
@@ -357,6 +375,12 @@ def delete_inventory(inventory_id, actor=None):
             actor,
             "inventaris_dihapus",
             f"Barang {item['kode']} - {item['nama']} dihapus dari inventaris.",
+        )
+        _write_audit(
+            conn,
+            actor,
+            "barang_diubah",
+            f"Data barang {item['kode']} dihapus dari inventaris.",
         )
         conn.commit()
 
@@ -421,6 +445,19 @@ def connect():
 def _require_role(actor, allowed_roles):
     if not actor or actor.get("role") not in allowed_roles:
         raise PermissionError(PESAN_AKSES_DITOLAK)
+    if not actor.get("id"):
+        raise PermissionError(PESAN_AKSES_DITOLAK)
+    with connect() as conn:
+        user = conn.execute(
+            "SELECT username,role FROM users WHERE id=?",
+            (actor["id"],),
+        ).fetchone()
+    if (
+        user is None
+        or user["username"] != actor.get("username")
+        or user["role"] != actor.get("role")
+    ):
+        raise PermissionError(PESAN_AKSES_DITOLAK)
 
 
 def _write_audit(conn, actor, action, detail):
@@ -461,6 +498,7 @@ def _seed(conn, seed_example_students=False):
       tanggal_rencana_kembali TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Dipinjam',
       catatan TEXT DEFAULT '', created_by TEXT, returned_by TEXT, canceled_by TEXT,
       cancellation_reason TEXT NOT NULL DEFAULT '',
+      alasan_batal TEXT NOT NULL DEFAULT '',
       FOREIGN KEY(mahasiswa_id) REFERENCES mahasiswa(id)
     );
     CREATE TABLE IF NOT EXISTS detail_peminjaman (
@@ -586,24 +624,56 @@ def init_db(reset=False):
 
 
 def verify_user(username, password):
+    username_value = str(username or "").strip()
     with connect() as conn:
         user = conn.execute(
             """SELECT id,nama_lengkap,username,password_hash,role,created_at
             FROM users WHERE username=?""",
-            (str(username or "").strip(),),
+            (username_value,),
         ).fetchone()
-    if user is None:
-        return None
-    password_hash = hashlib.sha256(str(password).encode("utf-8")).hexdigest()
-    if not hmac.compare_digest(user["password_hash"], password_hash):
-        return None
-    return {
-        "id": user["id"],
-        "nama_lengkap": user["nama_lengkap"],
-        "username": user["username"],
-        "role": user["role"],
-        "created_at": user["created_at"],
-    }
+        if user is None:
+            _write_audit(
+                conn,
+                {"username": username_value or "unknown", "role": "unknown"},
+                "login_gagal",
+                "Percobaan login dengan username yang tidak terdaftar.",
+            )
+            conn.commit()
+            return None
+        password_hash = hashlib.sha256(str(password).encode("utf-8")).hexdigest()
+        if not hmac.compare_digest(user["password_hash"], password_hash):
+            _write_audit(
+                conn,
+                {"username": user["username"], "role": user["role"]},
+                "login_gagal",
+                "Password yang dimasukkan tidak sesuai.",
+            )
+            conn.commit()
+            return None
+        _write_audit(
+            conn,
+            {"username": user["username"], "role": user["role"]},
+            "login_berhasil",
+            "Pengguna berhasil masuk.",
+        )
+        conn.commit()
+        return {
+            "id": user["id"],
+            "nama_lengkap": user["nama_lengkap"],
+            "username": user["username"],
+            "role": user["role"],
+            "created_at": user["created_at"],
+        }
+
+
+def get_user_by_id(user_id):
+    with connect() as conn:
+        user = conn.execute(
+            """SELECT id,nama_lengkap,username,role,created_at
+            FROM users WHERE id=?""",
+            (user_id,),
+        ).fetchone()
+    return dict(user) if user else None
 
 
 def register_user(nama_lengkap, username, password):
@@ -618,8 +688,6 @@ def register_user(nama_lengkap, username, password):
         raise ValueError("Password harus terdiri dari minimal 6 karakter.")
 
     password_hash = hashlib.sha256(password_value.encode("utf-8")).hexdigest()
-    recovery_code = secrets.token_urlsafe(24)
-    recovery_hash = hashlib.sha256(recovery_code.encode("utf-8")).hexdigest()
     with connect() as conn:
         if conn.execute(
             "SELECT 1 FROM users WHERE username=?", (username_value,)
@@ -628,9 +696,9 @@ def register_user(nama_lengkap, username, password):
         try:
             cursor = conn.execute(
                 """INSERT INTO users
-                (nama_lengkap,username,password_hash,role,recovery_hash)
-                VALUES(?,?,?,'petugas',?)""",
-                (nama_value, username_value, password_hash, recovery_hash),
+                (nama_lengkap,username,password_hash,role)
+                VALUES(?,?,?,'petugas')""",
+                (nama_value, username_value, password_hash),
             )
         except sqlite3.IntegrityError as error:
             raise ValueError(
@@ -643,95 +711,75 @@ def register_user(nama_lengkap, username, password):
             "Akun petugas baru didaftarkan.",
         )
         conn.commit()
-        return {
-            "id": cursor.lastrowid,
-            "recovery_code": recovery_code,
-        }
+        return {"id": cursor.lastrowid}
 
 
-def reset_password(username, recovery_code, password):
+def create_managed_user(nama_lengkap, username, password, role, actor=None):
+    _require_role(actor, {"kepala"})
+    nama_value = str(nama_lengkap or "").strip()
     username_value = str(username or "").strip()
-    recovery_value = str(recovery_code or "").strip()
     password_value = str(password or "")
+    if not nama_value:
+        raise ValueError("Nama lengkap wajib diisi.")
     if not username_value or any(character.isspace() for character in username_value):
         raise ValueError("Username wajib diisi dan tidak boleh mengandung spasi.")
-    if not recovery_value:
-        raise ValueError("Kode pemulihan wajib diisi.")
     if len(password_value) < 6:
         raise ValueError("Password harus terdiri dari minimal 6 karakter.")
-
-    password_hash = hashlib.sha256(password_value.encode("utf-8")).hexdigest()
-    next_recovery_code = secrets.token_urlsafe(24)
-    next_recovery_hash = hashlib.sha256(
-        next_recovery_code.encode("utf-8")
-    ).hexdigest()
+    if role not in {"petugas", "kepala", "owner"}:
+        raise ValueError("Role pengguna tidak valid.")
     with connect() as conn:
-        user = conn.execute(
-            "SELECT username,role,recovery_hash FROM users WHERE username=?",
-            (username_value,),
-        ).fetchone()
-        if user is None:
-            raise ValueError("Username tidak ditemukan.")
-        recovery_hash = hashlib.sha256(recovery_value.encode("utf-8")).hexdigest()
-        if not user["recovery_hash"] or not hmac.compare_digest(
-            user["recovery_hash"],
-            recovery_hash,
-        ):
-            raise ValueError(
-                "Kode pemulihan salah atau tidak tersedia. Hubungi Admin."
+        try:
+            cursor = conn.execute(
+                """INSERT INTO users(nama_lengkap,username,password_hash,role)
+                VALUES(?,?,?,?)""",
+                (
+                    nama_value,
+                    username_value,
+                    hashlib.sha256(password_value.encode("utf-8")).hexdigest(),
+                    role,
+                ),
             )
-        conn.execute(
-            """UPDATE users SET password_hash=?,recovery_hash=?
-            WHERE username=?""",
-            (password_hash, next_recovery_hash, username_value),
-        )
+        except sqlite3.IntegrityError as error:
+            raise ValueError("Username sudah terdaftar.") from error
         _write_audit(
             conn,
-            {"username": user["username"], "role": user["role"]},
-            "password_direset",
-            "Password direset menggunakan kode pemulihan.",
+            actor,
+            "akun_dibuat",
+            f"Akun {username_value} dibuat dengan role {role}.",
         )
         conn.commit()
-        return next_recovery_code
+        return cursor.lastrowid
 
 
-def admin_reset_password(username, password, actor=None):
-    _require_role(actor, {"admin"})
+def update_user_role(username, role, actor=None):
+    _require_role(actor, {"kepala"})
     username_value = str(username or "").strip()
-    password_value = str(password or "")
-    if not username_value:
-        raise ValueError("Username wajib diisi.")
-    if len(password_value) < 6:
-        raise ValueError("Password baru harus terdiri dari minimal 6 karakter.")
-    password_hash = hashlib.sha256(password_value.encode("utf-8")).hexdigest()
-    recovery_code = secrets.token_urlsafe(24)
-    recovery_hash = hashlib.sha256(recovery_code.encode("utf-8")).hexdigest()
+    if role not in {"petugas", "kepala", "owner"}:
+        raise ValueError("Role pengguna tidak valid.")
+    if username_value == actor.get("username"):
+        raise ValueError("Anda tidak dapat mengubah role akun sendiri.")
     with connect() as conn:
         user = conn.execute(
-            "SELECT username FROM users WHERE username=?",
-            (username_value,),
+            "SELECT role FROM users WHERE username=?", (username_value,)
         ).fetchone()
         if user is None:
             raise ValueError("Username tidak ditemukan.")
+        previous_role = user["role"]
         conn.execute(
-            """UPDATE users SET password_hash=?,recovery_hash=?
-            WHERE username=?""",
-            (password_hash, recovery_hash, username_value),
+            "UPDATE users SET role=? WHERE username=?",
+            (role, username_value),
         )
         _write_audit(
             conn,
             actor,
-            "password_direset_admin",
-            f"Admin mereset password dan menerbitkan kode pemulihan "
-            f"untuk akun {username_value}.",
+            "role_diubah",
+            f"Role akun {username_value} diubah dari {previous_role} menjadi {role}.",
         )
         conn.commit()
-        return recovery_code
 
 
 def change_password(actor, current_password, new_password):
-    if not actor:
-        raise ValueError("Sesi pengguna tidak valid. Silakan masuk kembali.")
+    _require_role(actor, {"petugas", "kepala", "owner"})
     current_value = str(current_password or "")
     new_value = str(new_password or "")
     if len(new_value) < 6:
@@ -806,7 +854,7 @@ def get_student_by_nim(nim):
 
 
 def tambah_penyewa(nim, nama, no_hp, email, jurusan, prodi, actor=None):
-    _require_role(actor, {"admin"})
+    _require_role(actor, {"kepala", "petugas"})
     nim_value = str(nim or "").strip()
     nama_value = str(nama or "").strip()
     hp_value = str(no_hp or "").strip()
@@ -825,12 +873,16 @@ def tambah_penyewa(nim, nama, no_hp, email, jurusan, prodi, actor=None):
             "INSERT INTO mahasiswa(nim,nama,jurusan,prodi,no_hp,email) VALUES(?,?,?,?,?,?)",
             (nim_value, nama_value, jurusan_value, prodi_value, hp_value, email_value),
         )
+        _write_audit(
+            conn, actor, "penyewa_diubah",
+            f"Data penyewa NIM {nim_value} ditambahkan.",
+        )
         conn.commit()
         return conn.execute("SELECT id FROM mahasiswa WHERE nim=?", (nim_value,)).fetchone()["id"]
 
 
 def ubah_penyewa(penyewa_id, nama, no_hp, email, jurusan, prodi, actor=None):
-    _require_role(actor, {"admin"})
+    _require_role(actor, {"kepala"})
     nama_value = str(nama or "").strip()
     hp_value = str(no_hp or "").strip()
     email_value = str(email or "").strip()
@@ -852,15 +904,19 @@ def ubah_penyewa(penyewa_id, nama, no_hp, email, jurusan, prodi, actor=None):
             "UPDATE mahasiswa SET nama=?,jurusan=?,prodi=?,no_hp=?,email=? WHERE id=?",
             (nama_value, jurusan_value, prodi_value, hp_value, email_value, penyewa_id),
         )
+        _write_audit(
+            conn, actor, "penyewa_diubah",
+            f"Data penyewa NIM {row['nim']} diperbarui.",
+        )
         conn.commit()
 
 
 def hapus_penyewa(penyewa_id, actor=None):
-    _require_role(actor, {"admin"})
+    _require_role(actor, {"kepala"})
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
         penyewa = conn.execute(
-            "SELECT id FROM mahasiswa WHERE id=?",
+            "SELECT id,nim FROM mahasiswa WHERE id=?",
             (penyewa_id,),
         ).fetchone()
         if penyewa is None:
@@ -872,6 +928,10 @@ def hapus_penyewa(penyewa_id, actor=None):
         if has_transactions is not None:
             raise ValueError("Penyewa tidak dapat dihapus karena masih memiliki transaksi penyewaan.")
         conn.execute("DELETE FROM mahasiswa WHERE id=?", (penyewa_id,))
+        _write_audit(
+            conn, actor, "penyewa_diubah",
+            f"Data penyewa NIM {penyewa['nim']} dihapus.",
+        )
         conn.commit()
 
 
@@ -929,6 +989,82 @@ def dashboard_stats(start_date=None, end_date=None):
         )
         return stats
 
+
+def owner_dashboard_data(start_date, end_date, actor=None):
+    _require_role(actor, {"owner"})
+    try:
+        start = date.fromisoformat(str(start_date))
+        end = date.fromisoformat(str(end_date))
+    except (TypeError, ValueError) as error:
+        raise ValueError("Periode tanggal tidak valid.") from error
+    if start > end:
+        raise ValueError("Tanggal mulai tidak boleh melewati tanggal akhir.")
+    period = (start.isoformat(), end.isoformat())
+    with connect() as conn:
+        data = {
+            "total_transaksi": conn.execute(
+                "SELECT COUNT(*) FROM peminjaman WHERE tanggal_pinjam BETWEEN ? AND ?",
+                period,
+            ).fetchone()[0],
+            "total_denda": conn.execute(
+                """SELECT COALESCE(SUM(r.total_denda),0)
+                FROM pengembalian r JOIN peminjaman p ON p.id=r.peminjaman_id
+                WHERE p.tanggal_pinjam BETWEEN ? AND ?""",
+                period,
+            ).fetchone()[0],
+            "stok_menipis": conn.execute(
+                "SELECT COUNT(*) FROM inventaris WHERE tersedia<=2"
+            ).fetchone()[0],
+            "stok_habis": conn.execute(
+                "SELECT COUNT(*) FROM inventaris WHERE tersedia=0"
+            ).fetchone()[0],
+        }
+        stock = conn.execute(
+            """SELECT COALESCE(SUM(jumlah),0) AS total,
+            COALESCE(SUM(jumlah-tersedia),0) AS rented FROM inventaris"""
+        ).fetchone()
+        data["persentase_disewa"] = (
+            round(stock["rented"] * 100 / stock["total"], 1)
+            if stock["total"]
+            else 0
+        )
+        data["tren"] = [
+            dict(row)
+            for row in conn.execute(
+                """SELECT tanggal_pinjam AS tanggal,COUNT(*) AS transaksi
+                FROM peminjaman
+                WHERE tanggal_pinjam BETWEEN ? AND ? AND status!='Dibatalkan'
+                GROUP BY tanggal_pinjam ORDER BY tanggal_pinjam""",
+                period,
+            ).fetchall()
+        ]
+        data["top_inventaris"] = [
+            dict(row)
+            for row in conn.execute(
+                """SELECT d.kode_barang AS kode,d.nama_barang AS nama,
+                COUNT(DISTINCT p.id) AS frekuensi,SUM(d.jumlah) AS unit_disewa
+                FROM detail_peminjaman d
+                JOIN peminjaman p ON p.id=d.peminjaman_id
+                WHERE p.tanggal_pinjam BETWEEN ? AND ?
+                  AND p.status!='Dibatalkan'
+                GROUP BY d.kode_barang,d.nama_barang
+                ORDER BY frekuensi DESC,unit_disewa DESC,d.nama_barang
+                LIMIT 10""",
+                period,
+            ).fetchall()
+        ]
+        data["low_stock"] = [
+            dict(row)
+            for row in conn.execute(
+                """SELECT i.kode,i.nama,i.jumlah,i.tersedia,
+                COALESCE(k.nama,'Tanpa kategori') AS kategori
+                FROM inventaris i LEFT JOIN kategori k ON k.id=i.kategori_id
+                WHERE i.tersedia<=2
+                ORDER BY i.tersedia,i.nama"""
+            ).fetchall()
+        ]
+        return data
+
 def _next_loan_code(conn):
     codes = conn.execute(
         "SELECT kode FROM peminjaman WHERE kode LIKE 'PJM-%'"
@@ -944,7 +1080,7 @@ def _next_loan_code(conn):
 def create_loan(
     mahasiswa_id, tanggal_pinjam, tanggal_kembali, items, catatan="", actor=None
 ):
-    _require_role(actor, {"admin", "petugas"})
+    _require_role(actor, {"kepala", "petugas"})
     try:
         tanggal_pinjam = date.fromisoformat(str(tanggal_pinjam))
         tanggal_kembali = date.fromisoformat(str(tanggal_kembali))
@@ -1029,7 +1165,7 @@ def create_loan(
 
 
 def cancel_loan(loan_id, reason, actor=None):
-    _require_role(actor, {"admin"})
+    _require_role(actor, {"kepala"})
     reason_value = str(reason or "").strip()
     if not reason_value:
         raise ValueError("Alasan pembatalan wajib diisi.")
@@ -1065,8 +1201,8 @@ def cancel_loan(loan_id, reason, actor=None):
                 )
         c.execute(
             """UPDATE peminjaman SET status='Dibatalkan',canceled_by=?,
-            cancellation_reason=? WHERE id=?""",
-            (actor["username"], reason_value, loan_id),
+            cancellation_reason=?,alasan_batal=? WHERE id=?""",
+            (actor["username"], reason_value, reason_value, loan_id),
         )
         _write_audit(
             c,
@@ -1080,7 +1216,7 @@ def cancel_loan(loan_id, reason, actor=None):
 def return_loan(
     loan_id, tanggal_kembali=None, kondisi=None, catatan="", actor=None
 ):
-    _require_role(actor, {"admin", "petugas"})
+    _require_role(actor, {"kepala", "petugas"})
     conn = connect()
     try:
         conn.execute("BEGIN IMMEDIATE")

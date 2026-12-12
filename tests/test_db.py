@@ -13,8 +13,9 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.previous_db_path = db.DB_PATH
         db.DB_PATH = Path(self.temp_dir.name) / "core" / "sewain.db"
         db.init_db()
-        self.admin = db.verify_user("admin", "admin123")
-        self.petugas = db.verify_user("petugas", "petugas123")
+        self.petugas = db.verify_user("alvina", "alvina123")
+        self.kepala = db.verify_user("nailil", "nailil123")
+        self.owner = db.verify_user("ayu", "ayu123")
 
     def tearDown(self):
         db.DB_PATH = self.previous_db_path
@@ -34,72 +35,51 @@ class DatabaseWorkflowTests(unittest.TestCase):
         )
         return code, item
 
-    def test_default_users_use_sha256_and_have_expected_roles(self):
-        self.assertEqual(self.admin["role"], "admin")
-        self.assertEqual(self.petugas["role"], "petugas")
-        self.assertEqual(
-            db.query(
-                "SELECT password_hash FROM users WHERE username='admin'"
-            )[0]["password_hash"],
-            hashlib.sha256(b"admin123").hexdigest(),
-        )
+    def test_default_accounts_use_sha256_and_expected_roles(self):
+        expected = {
+            "alvina": ("Alvina Anggi", "alvina123", "petugas"),
+            "meisaroh": ("Mei Saroh", "meisaroh123", "petugas"),
+            "nailil": ("Nailil Muna", "nailil123", "kepala"),
+            "ayu": ("Ayu Wulandari", "ayu123", "owner"),
+        }
+        for username, (name, password, role) in expected.items():
+            user = db.verify_user(username, password)
+            self.assertEqual((user["nama_lengkap"], user["role"]), (name, role))
+            stored_hash = db.query(
+                "SELECT password_hash FROM users WHERE username=?",
+                (username,),
+            )[0]["password_hash"]
+            self.assertEqual(stored_hash, hashlib.sha256(password.encode()).hexdigest())
 
-    def test_registration_login_and_password_change_are_audited(self):
-        account = db.register_user("Operator Demo", "operator_demo", "secret123")
+    def test_registration_and_self_service_password_change_are_audited(self):
+        db.register_user("Operator Demo", "operator_demo", "secret123")
         self.assertIsNone(db.verify_user("operator_demo", "wrong-pass"))
         user = db.verify_user("operator_demo", "secret123")
         self.assertEqual(user["role"], "petugas")
-
-        with self.assertRaisesRegex(ValueError, "Kode pemulihan salah"):
-            db.reset_password("operator_demo", "wrong-code", "newsecret123")
-        next_recovery_code = db.reset_password(
-            "operator_demo",
-            account["recovery_code"],
-            "newsecret123",
-        )
-        self.assertIsNone(db.verify_user("operator_demo", "secret123"))
-        user = db.verify_user("operator_demo", "newsecret123")
-        self.assertIsNotNone(user)
-        with self.assertRaisesRegex(ValueError, "Kode pemulihan salah"):
-            db.reset_password(
-                "operator_demo",
-                account["recovery_code"],
-                "othersecret123",
-            )
-
         with self.assertRaisesRegex(ValueError, "Password saat ini salah"):
             db.change_password(user, "wrong-pass", "anothersecret")
-        db.change_password(user, "newsecret123", "anothersecret")
-        self.assertIsNone(db.verify_user("operator_demo", "newsecret123"))
+        db.change_password(user, "secret123", "anothersecret")
         self.assertIsNotNone(db.verify_user("operator_demo", "anothersecret"))
-        self.assertTrue(next_recovery_code)
+        actions = db.query(
+            """SELECT aksi FROM audit_logs WHERE username='operator_demo'
+            ORDER BY id"""
+        )
+        self.assertIn("akun_dibuat", [row["aksi"] for row in actions])
+        self.assertIn("login_gagal", [row["aksi"] for row in actions])
+        self.assertIn("password_diubah", [row["aksi"] for row in actions])
+
+    def test_login_failure_is_logged_for_unknown_and_known_users(self):
+        self.assertIsNone(db.verify_user("missing_user", "bad-password"))
+        self.assertIsNone(db.verify_user("alvina", "bad-password"))
+        failures = db.query(
+            "SELECT username,role FROM audit_logs WHERE aksi='login_gagal'"
+        )
         self.assertEqual(
-            db.query(
-                """SELECT COUNT(*) AS total FROM audit_logs
-                WHERE username='operator_demo' AND aksi IN (
-                  'akun_dibuat','password_direset','password_diubah'
-                )"""
-            )[0]["total"],
-            3,
+            {(row["username"], row["role"]) for row in failures},
+            {("missing_user", "unknown"), ("alvina", "petugas")},
         )
 
-    def test_admin_can_reset_default_account_and_issues_recovery_code(self):
-        recovery_code = db.admin_reset_password(
-            "petugas",
-            "changed123",
-            self.admin,
-        )
-        self.assertIsNone(db.verify_user("petugas", "petugas123"))
-        self.assertIsNotNone(db.verify_user("petugas", "changed123"))
-        next_code = db.reset_password(
-            "petugas",
-            recovery_code,
-            "changed456",
-        )
-        self.assertTrue(next_code)
-        self.assertIsNotNone(db.verify_user("petugas", "changed456"))
-
-    def test_existing_database_migrates_users_and_loan_status_without_dropping_data(self):
+    def test_legacy_database_migration_preserves_business_rows_and_seeds_accounts(self):
         legacy_path = Path(self.temp_dir.name) / "legacy.db"
         original_path = db.DB_PATH
         db.DB_PATH = legacy_path
@@ -109,11 +89,14 @@ class DatabaseWorkflowTests(unittest.TestCase):
                 """CREATE TABLE users(
                 id INTEGER PRIMARY KEY,nama_lengkap TEXT NOT NULL,
                 username TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,
-                created_at TEXT)"""
+                role TEXT NOT NULL DEFAULT 'petugas'
+                    CHECK(role IN ('admin','petugas')),
+                recovery_hash TEXT,created_at TEXT)"""
             )
             conn.execute(
                 """INSERT INTO users
-                VALUES(1,'Admin UKM','admin',?,'2026-01-01')""",
+                (id,nama_lengkap,username,password_hash,role,recovery_hash,created_at)
+                VALUES(1,'Admin UKM','admin',?,'admin',NULL,'2026-01-01')""",
                 (hashlib.sha256(b"admin123").hexdigest(),),
             )
             conn.execute(
@@ -135,19 +118,71 @@ class DatabaseWorkflowTests(unittest.TestCase):
                     row["name"] for row in migrated.execute("PRAGMA table_info(users)")
                 }
                 loan_columns = {
-                    row["name"]
-                    for row in migrated.execute("PRAGMA table_info(peminjaman)")
+                    row["name"] for row in migrated.execute("PRAGMA table_info(peminjaman)")
                 }
 
             self.assertEqual(status, "Selesai")
-            self.assertTrue({"role", "recovery_hash"}.issubset(user_columns))
-            self.assertTrue(
-                {"created_by", "returned_by", "canceled_by"}.issubset(loan_columns)
+            self.assertEqual(
+                {"id", "nama_lengkap", "username", "password_hash", "role", "created_at"},
+                user_columns,
             )
-            self.assertIsNotNone(db.verify_user("admin", "admin123"))
-            self.assertIsNotNone(db.verify_user("petugas", "petugas123"))
+            self.assertTrue(
+                {"created_by", "returned_by", "canceled_by", "alasan_batal"}
+                .issubset(loan_columns)
+            )
+            self.assertIsNone(db.verify_user("admin", "admin123"))
+            self.assertEqual(db.verify_user("nailil", "nailil123")["role"], "kepala")
+            self.assertEqual(db.verify_user("ayu", "ayu123")["role"], "owner")
         finally:
             db.DB_PATH = original_path
+
+    def test_migration_removes_legacy_accounts_and_preserves_registered_users(self):
+        conn = sqlite3.connect(db.DB_PATH)
+        try:
+            conn.execute(
+                "DELETE FROM schema_migrations "
+                "WHERE version='official_personnel_accounts_v1'"
+            )
+            conn.execute(
+                """UPDATE users SET nama_lengkap='Ayu Wulan',role='petugas',
+                password_hash=? WHERE username='ayu'""",
+                (hashlib.sha256(b"old-password").hexdigest(),),
+            )
+            for username in ("admin", "admin1", "petugas", "kepala", "owner", "wulan"):
+                conn.execute(
+                    """INSERT INTO users
+                    (nama_lengkap,username,password_hash,role)
+                    VALUES(?,?,?,?)""",
+                    (
+                        f"Akun lama {username}",
+                        username,
+                        hashlib.sha256(b"changed-password").hexdigest(),
+                        "petugas",
+                    ),
+                )
+            conn.execute(
+                """INSERT INTO users
+                (nama_lengkap,username,password_hash,role)
+                VALUES(?,?,?,?)""",
+                (
+                    "Akun Petugas",
+                    "petugas_lama",
+                    hashlib.sha256(b"custom-password").hexdigest(),
+                    "petugas",
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        db.init_db()
+        for username in ("admin", "admin1", "petugas", "kepala", "owner", "wulan"):
+            self.assertIsNone(db.verify_user(username, "changed-password"))
+        self.assertIsNotNone(db.verify_user("petugas_lama", "custom-password"))
+        ayu = db.verify_user("ayu", "ayu123")
+        self.assertEqual((ayu["nama_lengkap"], ayu["role"]), ("Ayu Wulandari", "owner"))
+        db.change_password(ayu, "ayu123", "ayu-new-password")
+        db.init_db()
+        self.assertIsNotNone(db.verify_user("ayu", "ayu-new-password"))
 
     def test_rental_stock_audit_and_reseed_preserve_stock(self):
         code, item = self._create_rental()
@@ -169,7 +204,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
             "SELECT status,created_by FROM peminjaman WHERE kode=?",
             (code,),
         )[0]
-        self.assertEqual((loan["status"], loan["created_by"]), ("Dipinjam", "petugas"))
+        self.assertEqual((loan["status"], loan["created_by"]), ("Dipinjam", "alvina"))
         self.assertEqual(
             db.query(
                 "SELECT COUNT(*) AS total FROM audit_logs WHERE aksi='transaksi_dibuat'"
@@ -177,18 +212,17 @@ class DatabaseWorkflowTests(unittest.TestCase):
             1,
         )
 
-    def test_petugas_cannot_cancel_and_admin_cancel_restores_stock(self):
+    def test_petugas_cannot_cancel_and_kepala_cancel_restores_stock(self):
         code, item = self._create_rental()
-        loan = db.query(
-            "SELECT id FROM peminjaman WHERE kode=?",
-            (code,),
-        )[0]
+        loan = db.query("SELECT id FROM peminjaman WHERE kode=?", (code,))[0]
         with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
             db.cancel_loan(loan["id"], "Salah input", self.petugas)
 
-        db.cancel_loan(loan["id"], "Salah input", self.admin)
+        with self.assertRaisesRegex(ValueError, "Alasan pembatalan wajib"):
+            db.cancel_loan(loan["id"], "   ", self.kepala)
+        db.cancel_loan(loan["id"], "Salah input", self.kepala)
         canceled = db.query(
-            """SELECT status,canceled_by,cancellation_reason
+            """SELECT status,canceled_by,cancellation_reason,alasan_batal
             FROM peminjaman WHERE id=?""",
             (loan["id"],),
         )[0]
@@ -197,34 +231,134 @@ class DatabaseWorkflowTests(unittest.TestCase):
                 canceled["status"],
                 canceled["canceled_by"],
                 canceled["cancellation_reason"],
+                canceled["alasan_batal"],
             ),
-            ("Dibatalkan", "admin", "Salah input"),
+            ("Dibatalkan", "nailil", "Salah input", "Salah input"),
         )
         self.assertEqual(
-            db.query(
-                "SELECT tersedia FROM inventaris WHERE id=?",
-                (item["id"],),
-            )[0]["tersedia"],
+            db.query("SELECT tersedia FROM inventaris WHERE id=?", (item["id"],))[0][
+                "tersedia"
+            ],
             item["tersedia"],
         )
         self.assertEqual(
-            db.query("SELECT COUNT(*) AS total FROM peminjaman")[0]["total"],
-            1,
+            db.query("SELECT COUNT(*) AS total FROM peminjaman")[0]["total"], 1
         )
 
-    def test_petugas_cannot_delete_inventory(self):
+    def test_petugas_cannot_change_master_inventory(self):
         item = db.query(
-            "SELECT id FROM inventaris WHERE kode='ATB-001'"
+            "SELECT id,kategori_id FROM inventaris WHERE kode='ATB-001'"
         )[0]
         with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
             db.delete_inventory(item["id"], self.petugas)
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.create_inventory(
+                "Inventaris petugas",
+                item["kategori_id"],
+                1,
+                1000,
+                "Baik",
+                "Gudang",
+                self.petugas,
+            )
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.update_inventory(
+                item["id"],
+                "Nama baru",
+                item["kategori_id"],
+                1,
+                1000,
+                "Baik",
+                "Gudang",
+                self.petugas,
+            )
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.create_category("Kategori uji", "", self.petugas)
+
+    def test_petugas_can_register_renters_but_cannot_manage_existing_records(self):
+        penyewa_id = db.tambah_penyewa(
+            "2402001",
+            "Penyewa Operasional",
+            "081234567890",
+            "penyewa@example.com",
+            "Teknik Elektro",
+            "D3-Teknik Informatika",
+            self.petugas,
+        )
+        self.assertEqual(db.get_penyewa(penyewa_id)["nama"], "Penyewa Operasional")
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.ubah_penyewa(
+                penyewa_id,
+                "Nama Baru",
+                "081234567890",
+                "penyewa@example.com",
+                "Teknik Elektro",
+                "D3-Teknik Informatika",
+                self.petugas,
+            )
+
+    def test_owner_is_read_only_and_owner_metrics_are_period_filtered(self):
+        self._create_rental()
+        data = db.owner_dashboard_data(
+            "2026-12-01",
+            "2026-12-31",
+            self.owner,
+        )
+        self.assertEqual(data["total_transaksi"], 1)
+        self.assertTrue(data["tren"])
+        self.assertTrue(data["top_inventaris"])
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.owner_dashboard_data("2026-12-01", "2026-12-31", self.kepala)
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.owner_dashboard_data("2026-12-01", "2026-12-31", self.petugas)
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.create_loan(
+                db.get_student_by_nim("2401001")["id"],
+                "2026-12-01",
+                "2026-12-04",
+                [(db.query("SELECT id FROM inventaris WHERE kode='ATB-001'")[0]["id"], 1)],
+                actor=self.owner,
+            )
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.cancel_loan(1, "tidak berhak", self.owner)
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.return_loan(1, "2026-12-05", {}, actor=self.owner)
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.create_inventory(
+                "Barang owner",
+                db.query("SELECT id FROM kategori LIMIT 1")[0]["id"],
+                1,
+                1000,
+                "Baik",
+                "Gudang",
+                self.owner,
+            )
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.create_managed_user(
+                "Owner", "new_owner", "password123", "owner", self.owner
+            )
+
+    def test_kepala_can_manage_accounts_and_stale_role_is_rejected(self):
+        db.create_managed_user(
+            "Pengguna Demo", "pengguna_demo", "secret123", "petugas", self.kepala
+        )
+        old_session = db.verify_user("pengguna_demo", "secret123")
+        db.update_user_role("pengguna_demo", "owner", self.kepala)
+        self.assertEqual(db.verify_user("pengguna_demo", "secret123")["role"], "owner")
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            db.create_loan(
+                db.get_student_by_nim("2401001")["id"],
+                "2026-12-01",
+                "2026-12-04",
+                [(db.query("SELECT id FROM inventaris WHERE kode='ATB-001'")[0]["id"], 1)],
+                actor=old_session,
+            )
+        with self.assertRaisesRegex(ValueError, "role akun sendiri"):
+            db.update_user_role("nailil", "owner", self.kepala)
 
     def test_return_records_actor_and_period_metrics(self):
         code, item = self._create_rental()
-        loan = db.query(
-            "SELECT id FROM peminjaman WHERE kode=?",
-            (code,),
-        )[0]
+        loan = db.query("SELECT id FROM peminjaman WHERE kode=?", (code,))[0]
         db.return_loan(
             loan["id"],
             "2026-12-05",
@@ -236,25 +370,22 @@ class DatabaseWorkflowTests(unittest.TestCase):
             "SELECT status,returned_by FROM peminjaman WHERE id=?",
             (loan["id"],),
         )[0]
-        self.assertEqual((result["status"], result["returned_by"]), ("Selesai", "petugas"))
+        self.assertEqual((result["status"], result["returned_by"]), ("Selesai", "alvina"))
         stats = db.dashboard_stats("2026-12-01", "2026-12-31")
         self.assertEqual(stats["total_transaksi"], 1)
         self.assertEqual(stats["transaksi_selesai"], 1)
         self.assertEqual(stats["barang_disewa"], 0)
         self.assertEqual(stats["total_denda"], db.DENDA_PER_HARI)
         self.assertEqual(
-            db.query(
-                "SELECT tersedia FROM inventaris WHERE id=?",
-                (item["id"],),
-            )[0]["tersedia"],
+            db.query("SELECT tersedia FROM inventaris WHERE id=?", (item["id"],))[0][
+                "tersedia"
+            ],
             item["tersedia"],
         )
 
     def test_invalid_date_and_insufficient_stock_are_rejected(self):
         student = db.get_student_by_nim("2401001")
-        item = db.query(
-            "SELECT id,tersedia FROM inventaris WHERE kode='ATB-001'"
-        )[0]
+        item = db.query("SELECT id,tersedia FROM inventaris WHERE kode='ATB-001'")[0]
         with self.assertRaisesRegex(ValueError, "tidak boleh lebih awal"):
             db.create_loan(
                 student["id"],
@@ -281,7 +412,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
                 "demo@example.com",
                 "Teknik Elektro",
                 "D3-Teknik Informatika",
-                self.admin,
+                self.kepala,
             )
         with self.assertRaisesRegex(ValueError, "Nomor telepon hanya boleh"):
             db.tambah_penyewa(
@@ -291,7 +422,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
                 "demo@example.com",
                 "Teknik Elektro",
                 "D3-Teknik Informatika",
-                self.admin,
+                self.kepala,
             )
 
 

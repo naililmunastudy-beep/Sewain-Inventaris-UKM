@@ -1,7 +1,17 @@
+from io import BytesIO
+
 import streamlit as st
 import pandas as pd
 from core import db
-from views.common import format_rupiah_column, header, loan_rows
+from core.utils import PROGRAM_STUDI_PER_JURUSAN
+from views.common import (
+    date_period_filter,
+    format_rupiah_column,
+    header,
+    loan_rows,
+    require_roles,
+)
+from views.penyewaan_baru import _receipt_png
 
 
 def _format_rupiah_opsional(nilai):
@@ -45,7 +55,12 @@ def _render_history_table(frame):
     )
 
 def render():
+    if not require_roles({"petugas", "kepala"}):
+        return
     header("RIWAYAT PENYEWAAN","Riwayat Penyewaan","Telusuri transaksi penyewaan dan status pengembalian.")
+    period = date_period_filter("history")
+    if period is None:
+        return
     status = st.selectbox(
         "Filter status",
         ["Semua", "Dipinjam", "Selesai", "Dibatalkan"],
@@ -56,6 +71,8 @@ def render():
     ).strip()
     filters = []
     params = []
+    filters.append("p.tanggal_pinjam BETWEEN ? AND ?")
+    params.extend(period)
     if status != "Semua":
         filters.append("p.status=?")
         params.append(status)
@@ -79,15 +96,24 @@ def render():
         df["created_by"] = df["created_by"].fillna("-")
         df["returned_by"] = df["returned_by"].fillna("-")
         df["canceled_by"] = df["canceled_by"].fillna("-")
+        df["jejak"] = df.apply(
+            lambda row: (
+                f"Dibuat oleh: {row['created_by']} | Dibatalkan oleh: "
+                f"{row['canceled_by']} — Alasan: {row['cancellation_reason']}"
+                if row["status"] == "Dibatalkan"
+                else f"Dibuat oleh: {row['created_by']}"
+            ),
+            axis=1,
+        )
         df.columns=[
             "Kode","NIM","Nama penyewa","Barang","Tanggal sewa",
             "Rencana kembali","Tanggal kembali","Denda","Status",
             "Dibuat oleh","Dikembalikan oleh","Dibatalkan oleh",
-            "Alasan pembatalan","Catatan",
+            "Alasan pembatalan","Catatan","Jejak transaksi",
         ]
         _render_history_table(df)
         st.download_button(
-            "Unduh riwayat (CSV)",
+            "Unduh Laporan CSV",
             df.to_csv(index=False).encode("utf-8-sig"),
             "riwayat_penyewaan.csv",
             "text/csv",
@@ -124,8 +150,31 @@ def render():
             f'{item["jumlah"]} unit | {price}'
             for item, price in zip(detail, formatted_prices)
         )
-        st.download_button("Unduh nota penyewaan", "\n".join(lines), file_name=f'nota_{pilihan["kode"]}.txt', mime="text/plain")
-        if pilihan["status"] == "Dipinjam":
+        st.download_button("Unduh nota penyewaan (TXT)", "\n".join(lines), file_name=f'nota_{pilihan["kode"]}.txt', mime="text/plain")
+        student = db.get_penyewa(pilihan["mahasiswa_id"])
+        jurusan = next(
+            (
+                department
+                for department, programs in PROGRAM_STUDI_PER_JURUSAN.items()
+                if student and student.get("prodi") in programs
+            ),
+            "Tidak tercatat",
+        )
+        receipt_buffer = BytesIO()
+        _receipt_png(pilihan | (student or {}), detail, jurusan).save(
+            receipt_buffer,
+            format="PNG",
+        )
+        st.download_button(
+            "Unduh nota penyewaan (PNG)",
+            receipt_buffer.getvalue(),
+            file_name=f'nota_{pilihan["kode"]}.png',
+            mime="image/png",
+        )
+        if (
+            pilihan["status"] == "Dipinjam"
+            and st.session_state["current_user"]["role"] == "kepala"
+        ):
             with st.expander("Batalkan transaksi"):
                 alasan = st.text_input(
                     "Alasan pembatalan",
@@ -137,7 +186,7 @@ def render():
                 )
                 if st.button(
                     "Batalkan transaksi",
-                    disabled=not yakin,
+                    disabled=not yakin or not alasan.strip(),
                     key=f'cancel_loan_{pilihan["id"]}',
                 ):
                     try:
@@ -169,9 +218,10 @@ def render():
             "Dibatalkan oleh",
             "Alasan pembatalan",
             "Catatan",
+            "Jejak transaksi",
         ]
         st.download_button(
-            "Unduh riwayat (CSV)",
+            "Unduh Laporan CSV",
             pd.DataFrame(columns=empty_columns).to_csv(index=False).encode(
                 "utf-8-sig"
             ),

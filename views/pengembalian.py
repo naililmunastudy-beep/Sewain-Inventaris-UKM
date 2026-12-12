@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 
 from core import db
 from views.penyewaan_baru import _receipt_font, _wrap_text
-from views.common import format_rupiah_column, header, loan_rows
+from views.common import format_rupiah_column, header, loan_rows, require_roles
 
 PILIHAN_KONDISI = ("Baik", "Rusak Ringan", "Rusak Berat")
 
@@ -312,6 +312,8 @@ def _render_return_history(rows):
 
 
 def render():
+    if not require_roles({"petugas", "kepala"}):
+        return
     header(
         "PENGEMBALIAN",
         "Pengembalian",
