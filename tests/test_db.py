@@ -369,15 +369,38 @@ class DatabaseWorkflowTests(unittest.TestCase):
             )
 
     def test_owner_is_read_only_and_owner_metrics_are_period_filtered(self):
-        self._create_rental()
+        code, _ = self._create_rental()
+        loan_id = db.query(
+            "SELECT id FROM peminjaman WHERE kode=?",
+            (code,),
+        )[0]["id"]
+        db.execute(
+            "UPDATE peminjaman SET status='Selesai' WHERE id=?",
+            (loan_id,),
+        )
+        db.execute(
+            """INSERT INTO pengembalian
+            (peminjaman_id,tanggal_pengembalian,status_pengembalian,
+             lama_terlambat,denda_per_hari,total_denda)
+            VALUES(?,?,?,?,?,?)""",
+            (loan_id, "2026-12-05", "Terlambat", 1, 1500, 1500),
+        )
         data = db.owner_dashboard_data(
             "2026-12-01",
             "2026-12-31",
             self.owner,
         )
         self.assertEqual(data["total_transaksi"], 1)
-        self.assertTrue(data["tren"])
+        self.assertGreater(data["total_inventaris"], 0)
+        self.assertEqual(data["total_pendapatan_sewa"], 15000)
+        self.assertEqual(data["total_denda"], 1500)
+        self.assertEqual(data["status_transaksi"]["Selesai"], 1)
+        self.assertEqual(data["tren"][0]["pendapatan_sewa"], 15000)
+        self.assertEqual(data["tren"][0]["pendapatan_denda"], 1500)
         self.assertTrue(data["top_inventaris"])
+        self.assertEqual(data["transaksi"][0]["pendapatan_sewa"], 15000)
+        self.assertEqual(data["transaksi"][0]["pendapatan_denda"], 1500)
+        self.assertEqual(data["transaksi"][0]["total_pendapatan"], 16500)
         with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
             db.owner_dashboard_data("2026-12-01", "2026-12-31", self.kepala)
         with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):

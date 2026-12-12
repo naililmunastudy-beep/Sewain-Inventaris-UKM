@@ -1206,8 +1206,19 @@ def owner_dashboard_data(start_date, end_date, actor=None):
     period = (start.isoformat(), end.isoformat())
     with connect() as conn:
         data = {
+            "total_inventaris": conn.execute(
+                "SELECT COALESCE(SUM(jumlah),0) FROM inventaris"
+            ).fetchone()[0],
             "total_transaksi": conn.execute(
                 "SELECT COUNT(*) FROM peminjaman WHERE tanggal_pinjam BETWEEN ? AND ?",
+                period,
+            ).fetchone()[0],
+            "total_pendapatan_sewa": conn.execute(
+                """SELECT COALESCE(SUM(d.harga_satuan*d.jumlah),0)
+                FROM detail_peminjaman d
+                JOIN peminjaman p ON p.id=d.peminjaman_id
+                WHERE p.status!='Dibatalkan'
+                  AND p.tanggal_pinjam BETWEEN ? AND ?""",
                 period,
             ).fetchone()[0],
             "total_denda": conn.execute(
@@ -1216,32 +1227,48 @@ def owner_dashboard_data(start_date, end_date, actor=None):
                 WHERE p.tanggal_pinjam BETWEEN ? AND ?""",
                 period,
             ).fetchone()[0],
-            "stok_menipis": conn.execute(
-                "SELECT COUNT(*) FROM inventaris WHERE tersedia<=2"
-            ).fetchone()[0],
-            "stok_habis": conn.execute(
-                "SELECT COUNT(*) FROM inventaris WHERE tersedia=0"
-            ).fetchone()[0],
+            "stok_inventaris": [
+                dict(row)
+                for row in conn.execute(
+                    """SELECT nama,tersedia AS stok
+                    FROM inventaris ORDER BY tersedia,nama COLLATE NOCASE"""
+                ).fetchall()
+            ],
         }
-        stock = conn.execute(
-            """SELECT COALESCE(SUM(jumlah),0) AS total,
-            COALESCE(SUM(jumlah-tersedia),0) AS rented FROM inventaris"""
-        ).fetchone()
-        data["persentase_disewa"] = (
-            round(stock["rented"] * 100 / stock["total"], 1)
-            if stock["total"]
-            else 0
-        )
         data["tren"] = [
             dict(row)
             for row in conn.execute(
-                """SELECT tanggal_pinjam AS tanggal,COUNT(*) AS transaksi
-                FROM peminjaman
-                WHERE tanggal_pinjam BETWEEN ? AND ? AND status!='Dibatalkan'
-                GROUP BY tanggal_pinjam ORDER BY tanggal_pinjam""",
+                """SELECT p.tanggal_pinjam AS tanggal,
+                COALESCE(SUM(CASE WHEN p.status!='Dibatalkan' THEN
+                    (SELECT COALESCE(SUM(d.harga_satuan*d.jumlah),0)
+                     FROM detail_peminjaman d WHERE d.peminjaman_id=p.id)
+                    ELSE 0 END),0) AS pendapatan_sewa,
+                COALESCE(SUM(
+                    (SELECT COALESCE(r.total_denda,0) FROM pengembalian r
+                     WHERE r.peminjaman_id=p.id)
+                ),0) AS pendapatan_denda
+                FROM peminjaman p
+                WHERE p.tanggal_pinjam BETWEEN ? AND ?
+                GROUP BY p.tanggal_pinjam ORDER BY p.tanggal_pinjam""",
                 period,
             ).fetchall()
         ]
+        data["status_transaksi"] = {
+            "Dipinjam": 0,
+            "Selesai": 0,
+            "Dibatalkan": 0,
+        }
+        data["status_transaksi"].update(
+            {
+                row["status"]: row["jumlah"]
+                for row in conn.execute(
+                    """SELECT status,COUNT(*) AS jumlah FROM peminjaman
+                    WHERE tanggal_pinjam BETWEEN ? AND ?
+                    GROUP BY status""",
+                    period,
+                ).fetchall()
+            }
+        )
         data["top_inventaris"] = [
             dict(row)
             for row in conn.execute(
@@ -1257,16 +1284,32 @@ def owner_dashboard_data(start_date, end_date, actor=None):
                 period,
             ).fetchall()
         ]
-        data["low_stock"] = [
+        data["stok_menipis"] = sum(
+            1 for row in data["stok_inventaris"] if row["stok"] <= 2
+        )
+        data["transaksi"] = [
             dict(row)
             for row in conn.execute(
-                """SELECT i.kode,i.nama,i.jumlah,i.tersedia,
-                COALESCE(k.nama,'Tanpa kategori') AS kategori
-                FROM inventaris i LEFT JOIN kategori k ON k.id=i.kategori_id
-                WHERE i.tersedia<=2
-                ORDER BY i.tersedia,i.nama"""
+                """SELECT p.kode,p.tanggal_pinjam,m.nama AS penyewa,p.status,
+                COALESCE(GROUP_CONCAT(d.nama_barang || ' x ' || d.jumlah, ', '),'')
+                    AS barang,
+                CASE WHEN p.status='Dibatalkan' THEN 0 ELSE
+                    COALESCE(SUM(d.harga_satuan*d.jumlah),0)
+                END AS pendapatan_sewa,
+                COALESCE(r.total_denda,0) AS pendapatan_denda
+                FROM peminjaman p
+                JOIN mahasiswa m ON m.id=p.mahasiswa_id
+                LEFT JOIN detail_peminjaman d ON d.peminjaman_id=p.id
+                LEFT JOIN pengembalian r ON r.peminjaman_id=p.id
+                WHERE p.tanggal_pinjam BETWEEN ? AND ?
+                GROUP BY p.id ORDER BY p.tanggal_pinjam,p.id""",
+                period,
             ).fetchall()
         ]
+        for row in data["transaksi"]:
+            row["total_pendapatan"] = (
+                int(row["pendapatan_sewa"]) + int(row["pendapatan_denda"])
+            )
         return data
 
 def _next_loan_code(conn):
