@@ -4,17 +4,16 @@ Aplikasi berbasis Streamlit untuk mencatat inventaris, kategori, mahasiswa/penye
 
 ## Menjalankan di VS Code
 
-1. Ekstrak ZIP ini.
-2. Buka folder `Sewain-main` di VS Code, yaitu folder yang langsung berisi
-   `app.py`, `core/`, dan `views/`. Jangan membuka folder induknya.
-3. Pastikan Python 3.10+ terpasang.
-4. Buka Terminal di VS Code, lalu jalankan:
+1. Buka folder proyek di VS Code, yaitu folder yang langsung berisi
+   `app.py`, `core/`, dan `views/`.
+2. Pastikan Python 3.10+ terpasang.
+3. Buka Terminal di VS Code, lalu buat virtual environment:
 
    ```bash
    python -m venv .venv
    ```
 
-   Aktifkan environment:
+4. Aktifkan environment:
    - Windows PowerShell: `.\.venv\Scripts\Activate.ps1`
    - Windows CMD: `.venv\Scripts\activate.bat`
    - macOS/Linux: `source .venv/bin/activate`
@@ -28,24 +27,15 @@ Aplikasi berbasis Streamlit untuk mencatat inventaris, kategori, mahasiswa/penye
 6. Jalankan aplikasi:
 
    ```bash
-   streamlit run app.py
+   python -m streamlit run app.py
    ```
 
-   Jika terminal berada di folder induk `Sewain`, masuk dahulu ke folder proyek:
+   `python -m streamlit` menjalankan Streamlit melalui Python dari environment
+   aktif, tanpa bergantung pada launcher yang mungkin menyimpan lokasi lama.
 
-   ```powershell
-   Set-Location .\Sewain-main
-   .\.venv\Scripts\Activate.ps1
-   streamlit run app.py
-   ```
-
-Di VS Code, buka terminal baru setelah folder proyek dibuka. Workspace akan memilih `.venv` dan mengaktifkannya otomatis, sehingga perintah `streamlit` tersedia. Jika terminal yang sedang terbuka belum mengaktifkan environment, jalankan aktivasi secara manual:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-Aplikasi akan terbuka di browser. Pengaturan otomatis ini berlaku untuk terminal terintegrasi VS Code; di terminal lain, aktifkan `.venv` terlebih dahulu.
+Jika proyek atau `.venv` dipindahkan dari lokasi lain dan aktivasi environment
+gagal, buat ulang `.venv` di folder proyek ini lalu instal kembali dependensi.
+Aplikasi akan terbuka di browser.
 
 Aplikasi meminta pengguna masuk sebelum menampilkan menu utama. Database SQLite
 berada di `core/sewain.db` dan dibuat otomatis dari data contoh jika belum tersedia.
