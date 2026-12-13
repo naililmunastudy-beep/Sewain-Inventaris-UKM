@@ -1100,12 +1100,17 @@ def set_user_status(username, status, actor=None):
 
 
 def change_password(actor, current_password, new_password, confirm_password=None):
+    if not isinstance(actor, dict):
+        raise ValueError("Akun pengguna tidak valid.")
     _require_role(actor, {"petugas", "kepala", "owner"})
     current_value = str(current_password or "")
     new_value = str(new_password or "")
+    confirm_value = None if confirm_password is None else str(confirm_password)
+    if not current_value or not new_value or confirm_value == "":
+        raise ValueError("Semua kolom kata sandi wajib diisi.")
     if len(new_value) < 6:
         raise ValueError("Password baru harus terdiri dari minimal 6 karakter.")
-    if confirm_password is not None and new_value != str(confirm_password):
+    if confirm_value is not None and new_value != confirm_value:
         raise ValueError("Konfirmasi password baru tidak cocok.")
     with connect() as conn:
         user = conn.execute(

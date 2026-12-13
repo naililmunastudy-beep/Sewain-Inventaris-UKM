@@ -68,6 +68,14 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.assertIsNone(db.verify_user("operator_demo", "wrong-pass"))
         user = db.verify_user("operator_demo", "secret123")
         self.assertEqual(user["role"], "petugas")
+        with self.assertRaisesRegex(ValueError, "Akun pengguna tidak valid"):
+            db.change_password(user["id"], "secret123", "anothersecret")
+        with self.assertRaisesRegex(ValueError, "Semua kolom kata sandi wajib diisi"):
+            db.change_password(user, "", "anothersecret", "anothersecret")
+        with self.assertRaisesRegex(ValueError, "Semua kolom kata sandi wajib diisi"):
+            db.change_password(user, "secret123", "", "")
+        with self.assertRaisesRegex(ValueError, "Semua kolom kata sandi wajib diisi"):
+            db.change_password(user, "secret123", "anothersecret", "")
         with self.assertRaisesRegex(ValueError, "Password saat ini salah"):
             db.change_password(user, "wrong-pass", "anothersecret")
         with self.assertRaisesRegex(ValueError, "Konfirmasi password baru tidak cocok"):

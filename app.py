@@ -225,7 +225,7 @@ with st.sidebar:
                         new_password,
                         confirm_password,
                     )
-                except ValueError as error:
+                except (PermissionError, ValueError) as error:
                     st.error(str(error))
                 else:
                     st.session_state["password_change_success"] = (
