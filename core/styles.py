@@ -11,6 +11,8 @@ def inject():
     [data-testid="stMainBlockContainer"] { padding-top:1.5rem;padding-bottom:2rem; }
     [data-testid="stSidebar"] { background:linear-gradient(180deg,#102a56 0%,#174a91 100%); }
     [data-testid="stSidebar"] * { color:#f4f8ff !important; }
+    [data-testid="stSidebar"] [data-testid="stAlert"] [data-testid="stMarkdownContainer"],
+    [data-testid="stSidebar"] [data-testid="stAlert"] [data-testid="stMarkdownContainer"] * { color:#111827 !important; }
     [data-testid="stSidebar"] [data-testid="stTextInputRootElement"] { background:#f7faff !important;border:1px solid #bfd3ec !important; }
     [data-testid="stSidebar"] [data-testid="stTextInputField"] { color:#172b4d !important;caret-color:#172b4d !important;background:transparent !important; }
     [data-testid="stSidebar"] [data-testid="stTextInputRootElement"] button[aria-label="Show password"],

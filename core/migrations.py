@@ -258,6 +258,7 @@ def migrate_schema(conn):
         ("created_by", "TEXT"),
         ("returned_by", "TEXT"),
         ("canceled_by", "TEXT"),
+        ("canceled_at", "TEXT"),
         ("cancellation_reason", "TEXT NOT NULL DEFAULT ''"),
         ("alasan_batal", "TEXT NOT NULL DEFAULT ''"),
     ):
@@ -276,6 +277,15 @@ def migrate_schema(conn):
         conn.execute(
             """UPDATE peminjaman SET cancellation_reason=alasan_batal
             WHERE cancellation_reason='' AND alasan_batal!=''"""
+        )
+    if "kode" in loan_columns:
+        conn.execute(
+            """UPDATE peminjaman SET canceled_at=(
+                SELECT MAX(a.waktu) FROM audit_logs a
+                WHERE a.aksi='transaksi_dibatalkan'
+                  AND instr(a.detail,peminjaman.kode)>0
+            )
+            WHERE status='Dibatalkan' AND canceled_at IS NULL"""
         )
     conn.execute(
         "UPDATE peminjaman SET status='Selesai' WHERE status='Dikembalikan'"

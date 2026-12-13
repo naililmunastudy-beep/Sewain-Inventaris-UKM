@@ -1,6 +1,4 @@
 """Sewain: sistem penyewaan inventaris UKM."""
-import hashlib
-import hmac
 
 import streamlit as st
 
@@ -191,6 +189,13 @@ with st.sidebar:
         f'{role_labels[current_user["role"]]}</span>',
         unsafe_allow_html=True,
     )
+    password_change_success = st.session_state.pop(
+        "password_change_success",
+        None,
+    )
+    if password_change_success:
+        st.success(password_change_success)
+
     with st.expander("Ganti sandi sendiri"):
         with st.form("change_password_form"):
             current_password = st.text_input(
@@ -213,36 +218,23 @@ with st.sidebar:
             if not current_password or not new_password or not confirm_password:
                 st.error("Semua kolom kata sandi wajib diisi.")
             else:
-                stored_user = db.query(
-                    "SELECT password_hash FROM users WHERE id=?",
-                    (current_user["id"],),
-                )
-                current_hash = hashlib.sha256(
-                    current_password.encode("utf-8")
-                ).hexdigest()
-                if (
-                    not stored_user
-                    or not hmac.compare_digest(
-                        stored_user[0]["password_hash"],
-                        current_hash,
+                try:
+                    db.change_password(
+                        current_user,
+                        current_password,
+                        new_password,
+                        confirm_password,
                     )
-                ):
-                    st.error("Password saat ini tidak sesuai.")
-                elif len(new_password) < 6:
-                    st.error("Password baru harus terdiri dari minimal 6 karakter.")
-                elif new_password != confirm_password:
-                    st.error("Konfirmasi password baru tidak cocok.")
+                except ValueError as error:
+                    st.error(str(error))
                 else:
-                    try:
-                        db.change_password(
-                            current_user,
-                            current_password,
-                            new_password,
-                        )
-                    except ValueError as error:
-                        st.error(str(error))
-                    else:
-                        st.success("Password berhasil diperbarui.")
+                    st.session_state["password_change_success"] = (
+                        "Password berhasil diperbarui."
+                    )
+                    st.session_state.pop("change_current_password", None)
+                    st.session_state.pop("change_new_password", None)
+                    st.session_state.pop("change_confirm_password", None)
+                    st.rerun()
     if st.button("Keluar / Logout", key="auth_logout", width="stretch"):
         st.session_state["logged_in"] = False
         st.session_state.pop("current_user", None)

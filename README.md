@@ -39,6 +39,9 @@ Aplikasi akan terbuka di browser.
 
 Aplikasi meminta pengguna masuk sebelum menampilkan menu utama. Database SQLite
 berada di `core/sewain.db` dan dibuat otomatis dari data contoh jika belum tersedia.
+Database baru juga mendapat dua transaksi simulasi lintas periode (transaksi selesai
+dan transaksi batal) dengan identitas fiktif. Database yang sudah ada tidak
+ditambahi transaksi contoh.
 
 Untuk uji coba awal, gunakan akun personel resmi:
 
@@ -58,6 +61,13 @@ mengoreksi transaksi dengan pembatalan beralasan, dan melihat jejak aktivitas.
 `Owner` hanya mendapat dasbor KPI read-only dan laporan strategis. Aksi login,
 transaksi, stok, akun, dan sandi dicatat pada audit log yang hanya dapat dibuka
 oleh Kepala.
+
+Dashboard Owner menampilkan pemantau dan rentang tanggal, KPI, perbandingan
+dengan rentang sebelumnya yang berdurasi sama, tren pendapatan, rincian transaksi,
+dan rekomendasi tindak lanjut. Persentase pemanfaatan dihitung dari unit-hari
+penyewaan dibanding total unit-hari inventaris pada periode tersebut. Nilai
+transaksi batal tidak dihitung sebagai pendapatan. Pembatalan baru menyimpan
+pengguna, waktu, alasan, dan status pada transaksi tanpa menghapus riwayat.
 
 Lihat [TESTING.md](./TESTING.md) untuk skenario uji demo dan perintah menjalankan
 pengujian otomatis.
@@ -91,3 +101,7 @@ atau container dibuat ulang. Untuk demo, aplikasi membuat database baru secara
 otomatis dari data contoh. Untuk penggunaan produksi, gunakan hosting dengan
 volume disk persisten atau pindahkan penyimpanan ke database eksternal seperti
 PostgreSQL.
+
+URL Live belum dikonfigurasi di repository ini. Setelah deploy, tambahkan URL
+yang dihasilkan Streamlit Community Cloud ke bagian ini dan verifikasi akun demo
+sebelum mengirimkan tautan UAS.

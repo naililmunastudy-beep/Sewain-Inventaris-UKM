@@ -52,6 +52,10 @@ def _render_history_table(frame, is_petugas=False):
             "Denda": st.column_config.TextColumn("DENDA", alignment="left"),
             "Status": st.column_config.TextColumn("STATUS", alignment="center"),
             "Catatan": st.column_config.TextColumn("CATATAN", alignment="left"),
+            "Waktu pembatalan": st.column_config.TextColumn(
+                "WAKTU PEMBATALAN",
+                alignment="center",
+            ),
         },
         width="stretch",
         hide_index=True,
@@ -95,10 +99,11 @@ def render():
             "kode","nim","nama","barang","tanggal_pinjam",
             "tanggal_rencana_kembali","tanggal_pengembalian",
             "total_denda","status","created_by","returned_by","canceled_by",
-            "cancellation_reason","catatan",
+            "canceled_at","cancellation_reason","catatan",
         ]]
         df["tanggal_pengembalian"] = df["tanggal_pengembalian"].fillna("-")
         df["total_denda"] = df["total_denda"].map(_format_rupiah_opsional)
+        df["canceled_at"] = df["canceled_at"].fillna("-")
         df["cancellation_reason"] = (
             df["cancellation_reason"].fillna("").replace("", "-")
         )
@@ -118,7 +123,7 @@ def render():
             "Kode","NIM","Nama penyewa","Barang","Tanggal sewa",
             "Rencana kembali","Tanggal kembali","Denda","Status",
             "Dibuat oleh","Dikembalikan oleh","Dibatalkan oleh",
-            "Alasan pembatalan","Catatan","Jejak transaksi",
+            "Waktu pembatalan","Alasan pembatalan","Catatan","Jejak transaksi",
         ]
         _render_history_table(df, is_petugas)
         if not is_petugas:
@@ -226,6 +231,7 @@ def render():
             "Dibuat oleh",
             "Dikembalikan oleh",
             "Dibatalkan oleh",
+            "Waktu pembatalan",
             "Alasan pembatalan",
             "Catatan",
             "Jejak transaksi",

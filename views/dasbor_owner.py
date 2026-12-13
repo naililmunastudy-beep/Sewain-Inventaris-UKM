@@ -261,7 +261,12 @@ def _trend_chart(trend_rows, start_date, end_date):
         )
         .properties(height=235)
     )
-    st.altair_chart(chart, width="stretch", theme=None)
+    st.altair_chart(
+        chart,
+        width="stretch",
+        theme=None,
+        alt=f"Tren pendapatan sewa dan denda dari {start_date} sampai {end_date}",
+    )
 
 
 def _render_status_chart(status_values):
@@ -303,7 +308,11 @@ def _render_status_chart(status_values):
         .mark_text(fontSize=12, fontWeight=600, color="#526b8a", dy=15)
         .encode(text="label:N")
     )
-    st.altair_chart(donut + center_total + center_caption, width="stretch")
+    st.altair_chart(
+        donut + center_total + center_caption,
+        width="stretch",
+        alt="Komposisi transaksi berdasarkan status pada periode yang dipilih",
+    )
 
 
 def _render_status_legend(status_values):
@@ -331,6 +340,10 @@ def _owner_report_csv(transactions):
         "Penyewa",
         "Barang",
         "Status",
+        "Dibuat oleh",
+        "Dibatalkan oleh",
+        "Waktu pembatalan",
+        "Alasan pembatalan",
         "Pendapatan Sewa",
         "Pendapatan Denda",
         "Total Pendapatan",
@@ -342,6 +355,10 @@ def _owner_report_csv(transactions):
             "Penyewa": row["penyewa"],
             "Barang": row["barang"] or "-",
             "Status": row["status"],
+            "Dibuat oleh": row["created_by"] or "-",
+            "Dibatalkan oleh": row["canceled_by"] or "-",
+            "Waktu pembatalan": row["canceled_at"] or "-",
+            "Alasan pembatalan": row["cancellation_reason"] or "-",
             "Pendapatan Sewa": int(row["pendapatan_sewa"]),
             "Pendapatan Denda": int(row["pendapatan_denda"]),
             "Total Pendapatan": int(row["total_pendapatan"]),
@@ -349,6 +366,68 @@ def _owner_report_csv(transactions):
         for row in transactions
     ]
     return pd.DataFrame(rows, columns=columns).to_csv(index=False)
+
+
+def _render_period_comparison(current, previous, current_period, previous_period):
+    comparison = pd.DataFrame(
+        [
+            {
+                "Periode": "Periode dipilih",
+                "Rentang": f"{current_period[0]} - {current_period[1]}",
+                "Jenis pendapatan": "Sewa",
+                "Pendapatan": current["total_pendapatan_sewa"],
+            },
+            {
+                "Periode": "Periode sebelumnya",
+                "Rentang": f"{previous_period[0]} - {previous_period[1]}",
+                "Jenis pendapatan": "Sewa",
+                "Pendapatan": previous["total_pendapatan_sewa"],
+            },
+            {
+                "Periode": "Periode dipilih",
+                "Rentang": f"{current_period[0]} - {current_period[1]}",
+                "Jenis pendapatan": "Denda",
+                "Pendapatan": current["total_denda"],
+            },
+            {
+                "Periode": "Periode sebelumnya",
+                "Rentang": f"{previous_period[0]} - {previous_period[1]}",
+                "Jenis pendapatan": "Denda",
+                "Pendapatan": previous["total_denda"],
+            },
+        ]
+    )
+    chart = (
+        alt.Chart(comparison)
+        .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+        .encode(
+            x=alt.X("Periode:N", title=None),
+            y=alt.Y("Pendapatan:Q", title="Pendapatan (Rp)", axis=alt.Axis(format=",.0f")),
+            xOffset="Jenis pendapatan:N",
+            color=alt.Color(
+                "Jenis pendapatan:N",
+                scale=alt.Scale(
+                    domain=["Sewa", "Denda"],
+                    range=["#438bf4", "#ff963d"],
+                ),
+                legend=alt.Legend(title=None, orient="top"),
+            ),
+            tooltip=[
+                alt.Tooltip("Periode:N"),
+                alt.Tooltip("Rentang:N"),
+                alt.Tooltip("Jenis pendapatan:N"),
+                alt.Tooltip("Pendapatan:Q", format=",.0f"),
+            ],
+        )
+        .properties(height=220)
+    )
+    st.altair_chart(
+        chart,
+        width="stretch",
+        theme=None,
+        alt="Perbandingan pendapatan sewa dan denda antara periode terpilih dan sebelumnya",
+        key="owner_period_comparison_chart",
+    )
 
 
 def render():
@@ -393,16 +472,124 @@ def render():
         st.error(str(error))
         return
 
-    metric_cols = st.columns(4, gap="small")
+    previous = data["perbandingan_periode"]
+    previous_period = data["periode_sebelumnya"]
+    st.caption(
+        f"Pemantau: {st.session_state['current_user']['nama_lengkap']} "
+        f"(@{st.session_state['current_user']['username']}) · "
+        f"Periode dipilih: {period[0]} s.d. {period[1]} · "
+        f"Dibandingkan dengan: {previous_period[0]} s.d. {previous_period[1]}"
+    )
+    metric_cols = st.columns(5, gap="small")
     metrics = (
         ("Total Inventaris", f'{int(data["total_inventaris"]):,}'.replace(",", "."), "inventory", "inventory"),
         ("Total Penyewaan", f'{int(data["total_transaksi"]):,}'.replace(",", "."), "rental", "rental"),
         ("Pendapatan Sewa", _rupiah(data["total_pendapatan_sewa"]), "money", "money"),
         ("Pendapatan Denda", _rupiah(data["total_denda"]), "alert", "fine"),
+        (
+            "Pemanfaatan Inventaris",
+            f'{data["persentase_pemanfaatan"]:.1f}%',
+            "stock",
+            "inventory",
+        ),
     )
     for column, (label, value, icon, variant) in zip(metric_cols, metrics):
         with column:
             _render_kpi(label, value, icon, variant)
+
+    comparison_col, action_col = st.columns([1.5, 1], gap="small")
+    with comparison_col:
+        with st.container(border=True):
+            st.markdown(
+                _section_title("trend", "Perbandingan dengan Periode Sebelumnya"),
+                unsafe_allow_html=True,
+            )
+            st.caption(
+                f"Periode sebelumnya: {previous_period[0]} s.d. "
+                f"{previous_period[1]}."
+            )
+            delta_cols = st.columns(3)
+            delta_values = (
+                (
+                    "Total penyewaan",
+                    int(data["total_transaksi"]),
+                    int(previous["total_transaksi"]),
+                ),
+                (
+                    "Total pendapatan",
+                    int(data["total_pendapatan"]),
+                    int(previous["total_pendapatan"]),
+                ),
+                (
+                    "Pemanfaatan",
+                    float(data["persentase_pemanfaatan"]),
+                    float(previous["persentase_pemanfaatan"]),
+                ),
+            )
+            for column, (label, current_value, previous_value) in zip(
+                delta_cols,
+                delta_values,
+            ):
+                if label == "Total pendapatan":
+                    value = _rupiah(current_value)
+                    delta = current_value - previous_value
+                    delta_text = _rupiah(abs(delta))
+                elif label == "Pemanfaatan":
+                    value = f"{current_value:.1f}%"
+                    delta = current_value - previous_value
+                    delta_text = f"{abs(delta):.1f} poin"
+                else:
+                    value = current_value
+                    delta = current_value - previous_value
+                    delta_text = abs(delta)
+                column.metric(
+                    label,
+                    value,
+                    delta=f"{'+' if delta > 0 else '-' if delta < 0 else ''}{delta_text}",
+                    delta_color="normal",
+                )
+            _render_period_comparison(
+                data,
+                previous,
+                period,
+                previous_period,
+            )
+    low_stock_count = int(data["stok_menipis"])
+    canceled_count = int(data["status_transaksi"].get("Dibatalkan", 0))
+    actions = []
+    if low_stock_count:
+        actions.append(
+            f"Periksa dan rencanakan penambahan {low_stock_count} barang "
+            "dengan stok rendah."
+        )
+    if data["persentase_pemanfaatan"] >= 80:
+        actions.append(
+            "Evaluasi penambahan unit karena pemanfaatan inventaris tinggi."
+        )
+    elif data["persentase_pemanfaatan"] < 10:
+        actions.append(
+            "Tinjau promosi atau kebutuhan barang dengan pemanfaatan rendah."
+        )
+    if canceled_count:
+        actions.append(
+            f"Tinjau {canceled_count} transaksi batal dan alasan pembatalannya."
+        )
+    if not actions:
+        actions.append(
+            "Pertahankan pemantauan stok dan tinjau tren transaksi pada periode berikutnya."
+        )
+    with action_col:
+        with st.container(border=True):
+            st.markdown(
+                _section_title("info", "Lalu apa? Tindak Lanjut"),
+                unsafe_allow_html=True,
+            )
+            for action in actions:
+                st.markdown(f"- {action}")
+            st.caption(
+                "Rekomendasi ini berdasarkan stok, pemanfaatan, dan transaksi "
+                "pada periode yang dipilih."
+            )
 
     trend_col, status_col = st.columns([1.6, 1], gap="small")
     with trend_col:
@@ -459,7 +646,64 @@ def render():
                 ["center", "", "center"],
             )
 
-    low_stock_count = int(data["stok_menipis"])
+    with st.container(border=True):
+        st.markdown(
+            _section_title("rental", "Rincian Transaksi Periode"),
+            unsafe_allow_html=True,
+        )
+        if data["transaksi"]:
+            transaction_table = pd.DataFrame(data["transaksi"])[
+                [
+                    "kode",
+                    "tanggal_pinjam",
+                    "penyewa",
+                    "status",
+                    "created_by",
+                    "canceled_by",
+                    "canceled_at",
+                    "cancellation_reason",
+                    "pendapatan_sewa",
+                    "pendapatan_denda",
+                    "total_pendapatan",
+                ]
+            ].copy()
+            transaction_table.columns = [
+                "Kode",
+                "Tanggal",
+                "Penyewa",
+                "Status",
+                "Dibuat oleh",
+                "Dibatalkan oleh",
+                "Waktu pembatalan",
+                "Alasan pembatalan",
+                "Pendapatan sewa",
+                "Pendapatan denda",
+                "Total pendapatan",
+            ]
+            for column in (
+                "Dibuat oleh",
+                "Dibatalkan oleh",
+                "Waktu pembatalan",
+                "Alasan pembatalan",
+            ):
+                transaction_table[column] = (
+                    transaction_table[column].fillna("").replace("", "-")
+                )
+            for column in (
+                "Pendapatan sewa",
+                "Pendapatan denda",
+                "Total pendapatan",
+            ):
+                transaction_table[column] = transaction_table[column].map(_rupiah)
+            st.dataframe(
+                transaction_table,
+                width="stretch",
+                hide_index=True,
+                alt="Rincian transaksi penyewaan dan jejak pembatalan pada periode",
+            )
+        else:
+            st.info("Tidak ada transaksi pada periode yang dipilih.")
+
     notice_copy = (
         f"Terdapat {low_stock_count} barang dengan stok menipis (≤ 2). "
         "Segera lakukan pengecekan stok!"

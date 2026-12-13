@@ -1,13 +1,17 @@
+import csv
 import hashlib
+import io
 import sqlite3
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from core import db
 from views import dashboard
 from views import common as view_common
+from views.dasbor_owner import _owner_report_csv
 from views import riwayat
 
 
@@ -16,7 +20,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.previous_db_path = db.DB_PATH
         db.DB_PATH = Path(self.temp_dir.name) / "core" / "sewain.db"
-        db.init_db()
+        db.init_db(seed_demo_data=False)
         self.petugas = db.verify_user("alvina", "alvina123")
         self.kepala = db.verify_user("nailil", "nailil123")
         self.owner = db.verify_user("ayu", "ayu123")
@@ -57,11 +61,19 @@ class DatabaseWorkflowTests(unittest.TestCase):
 
     def test_registration_and_self_service_password_change_are_audited(self):
         db.register_user("Operator Demo", "operator_demo", "secret123")
+        stored_hash = db.query(
+            "SELECT password_hash FROM users WHERE username='operator_demo'"
+        )[0]["password_hash"]
+        self.assertEqual(stored_hash, hashlib.sha256(b"secret123").hexdigest())
         self.assertIsNone(db.verify_user("operator_demo", "wrong-pass"))
         user = db.verify_user("operator_demo", "secret123")
         self.assertEqual(user["role"], "petugas")
         with self.assertRaisesRegex(ValueError, "Password saat ini salah"):
             db.change_password(user, "wrong-pass", "anothersecret")
+        with self.assertRaisesRegex(ValueError, "Konfirmasi password baru tidak cocok"):
+            db.change_password(user, "secret123", "anothersecret", "differentsecret")
+        with self.assertRaisesRegex(ValueError, "Password baru tidak boleh sama"):
+            db.change_password(user, "secret123", "secret123")
         db.change_password(user, "secret123", "anothersecret")
         self.assertIsNotNone(db.verify_user("operator_demo", "anothersecret"))
         actions = db.query(
@@ -202,7 +214,13 @@ class DatabaseWorkflowTests(unittest.TestCase):
                 user_columns,
             )
             self.assertTrue(
-                {"created_by", "returned_by", "canceled_by", "alasan_batal"}
+                {
+                    "created_by",
+                    "returned_by",
+                    "canceled_by",
+                    "canceled_at",
+                    "alasan_batal",
+                }
                 .issubset(loan_columns)
             )
             self.assertIsNone(db.verify_user("admin", "admin123"))
@@ -297,7 +315,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
             db.cancel_loan(loan["id"], "   ", self.kepala)
         db.cancel_loan(loan["id"], "Salah input", self.kepala)
         canceled = db.query(
-            """SELECT status,canceled_by,cancellation_reason,alasan_batal
+            """SELECT status,canceled_by,canceled_at,cancellation_reason,alasan_batal
             FROM peminjaman WHERE id=?""",
             (loan["id"],),
         )[0]
@@ -310,6 +328,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
             ),
             ("Dibatalkan", "nailil", "Salah input", "Salah input"),
         )
+        self.assertTrue(canceled["canceled_at"])
         self.assertEqual(
             db.query("SELECT tersedia FROM inventaris WHERE id=?", (item["id"],))[0][
                 "tersedia"
@@ -378,33 +397,80 @@ class DatabaseWorkflowTests(unittest.TestCase):
             "SELECT id FROM peminjaman WHERE kode=?",
             (code,),
         )[0]["id"]
-        db.execute(
-            "UPDATE peminjaman SET status='Selesai' WHERE id=?",
-            (loan_id,),
-        )
-        db.execute(
-            """INSERT INTO pengembalian
-            (peminjaman_id,tanggal_pengembalian,status_pengembalian,
-             lama_terlambat,denda_per_hari,total_denda)
-            VALUES(?,?,?,?,?,?)""",
-            (loan_id, "2026-12-05", "Terlambat", 1, 1500, 1500),
-        )
+        db.return_loan(loan_id, "2026-12-05", {}, actor=self.petugas)
+        canceled_code, _ = self._create_rental()
+        canceled_id = db.query(
+            "SELECT id FROM peminjaman WHERE kode=?",
+            (canceled_code,),
+        )[0]["id"]
+        db.cancel_loan(canceled_id, "Salah input", self.kepala)
         data = db.owner_dashboard_data(
             "2026-12-01",
             "2026-12-31",
             self.owner,
         )
-        self.assertEqual(data["total_transaksi"], 1)
+        self.assertEqual(data["total_transaksi"], 2)
         self.assertGreater(data["total_inventaris"], 0)
         self.assertEqual(data["total_pendapatan_sewa"], 15000)
         self.assertEqual(data["total_denda"], 1500)
         self.assertEqual(data["status_transaksi"]["Selesai"], 1)
+        self.assertEqual(data["status_transaksi"]["Dibatalkan"], 1)
         self.assertEqual(data["tren"][0]["pendapatan_sewa"], 15000)
         self.assertEqual(data["tren"][0]["pendapatan_denda"], 1500)
         self.assertTrue(data["top_inventaris"])
-        self.assertEqual(data["transaksi"][0]["pendapatan_sewa"], 15000)
-        self.assertEqual(data["transaksi"][0]["pendapatan_denda"], 1500)
-        self.assertEqual(data["transaksi"][0]["total_pendapatan"], 16500)
+        completed_row = next(
+            row for row in data["transaksi"] if row["status"] == "Selesai"
+        )
+        canceled_row = next(
+            row for row in data["transaksi"] if row["status"] == "Dibatalkan"
+        )
+        self.assertEqual(completed_row["pendapatan_sewa"], 15000)
+        self.assertEqual(completed_row["pendapatan_denda"], 1500)
+        self.assertEqual(completed_row["total_pendapatan"], 16500)
+        self.assertEqual(
+            (
+                canceled_row["pendapatan_sewa"],
+                canceled_row["pendapatan_denda"],
+                canceled_row["total_pendapatan"],
+                canceled_row["canceled_by"],
+            ),
+            (0, 0, 0, "nailil"),
+        )
+        self.assertTrue(canceled_row["canceled_at"])
+        self.assertEqual(
+            sum(row["total_pendapatan"] for row in data["transaksi"]),
+            data["total_pendapatan"],
+        )
+        self.assertEqual(
+            sum(row["pendapatan_sewa"] for row in data["tren"]),
+            data["total_pendapatan_sewa"],
+        )
+        self.assertEqual(
+            sum(row["pendapatan_denda"] for row in data["tren"]),
+            data["total_denda"],
+        )
+        export_rows = list(
+            csv.DictReader(io.StringIO(_owner_report_csv(data["transaksi"])))
+        )
+        self.assertEqual(
+            sum(int(row["Total Pendapatan"]) for row in export_rows),
+            data["total_pendapatan"],
+        )
+        self.assertEqual(
+            data["perbandingan_periode"]["total_transaksi"],
+            0,
+        )
+        current_start = date.fromisoformat("2026-12-01")
+        current_end = date.fromisoformat("2026-12-31")
+        previous_start, previous_end = map(
+            date.fromisoformat,
+            data["periode_sebelumnya"],
+        )
+        self.assertEqual(
+            (current_end - current_start).days,
+            (previous_end - previous_start).days,
+        )
+        self.assertEqual(previous_end, current_start - timedelta(days=1))
         with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
             db.owner_dashboard_data("2026-12-01", "2026-12-31", self.kepala)
         with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
@@ -435,6 +501,30 @@ class DatabaseWorkflowTests(unittest.TestCase):
             db.create_managed_user(
                 "Owner", "new_owner", "password123", "owner", self.owner
             )
+
+    def test_new_database_seeds_simulated_transactions_across_periods(self):
+        test_db_path = Path(self.temp_dir.name) / "demo" / "sewain.db"
+        previous_db_path = db.DB_PATH
+        db.DB_PATH = test_db_path
+        try:
+            db.init_db()
+            rows = db.query(
+                """SELECT p.tanggal_pinjam,p.status,p.created_by,p.canceled_by,
+                p.canceled_at,p.cancellation_reason
+                FROM peminjaman p ORDER BY p.tanggal_pinjam"""
+            )
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(len({row["tanggal_pinjam"][:7] for row in rows}), 2)
+            canceled = next(row for row in rows if row["status"] == "Dibatalkan")
+            self.assertEqual(canceled["created_by"], "alvina")
+            self.assertEqual(canceled["canceled_by"], "nailil")
+            self.assertTrue(canceled["canceled_at"])
+            self.assertTrue(canceled["cancellation_reason"])
+            self.assertTrue(
+                "simulasi" in canceled["cancellation_reason"].casefold()
+            )
+        finally:
+            db.DB_PATH = previous_db_path
 
     def test_kepala_can_manage_accounts_and_stale_role_is_rejected(self):
         db.create_managed_user(

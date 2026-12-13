@@ -117,9 +117,11 @@ def render():
             "kode","nim","nama","barang","tanggal_pinjam",
             "tanggal_rencana_kembali","tanggal_pengembalian",
             "lama_terlambat","total_denda","status","created_by",
-            "returned_by","canceled_by","cancellation_reason","catatan",
+            "returned_by","canceled_by","canceled_at",
+            "cancellation_reason","catatan",
         ]]
         df2["tanggal_pengembalian"] = df2["tanggal_pengembalian"].fillna("-")
+        df2["canceled_at"] = df2["canceled_at"].fillna("-")
         for column in ("returned_by", "canceled_by"):
             df2[column] = df2[column].map(
                 lambda value: "-"
@@ -138,7 +140,7 @@ def render():
             "Kode", "NIM", "Nama penyewa", "Barang", "Tanggal Sewa",
             "Rencana Kembali", "Tanggal Kembali", "Terlambat (Hari)",
             "Denda", "Status", "Dibuat oleh", "Dikembalikan oleh",
-            "Dibatalkan oleh", "Alasan pembatalan", "Catatan",
+            "Dibatalkan oleh", "Waktu pembatalan", "Alasan pembatalan", "Catatan",
         ]
         display_table(df2)
         st.download_button(
@@ -153,7 +155,7 @@ def render():
             "Kode", "NIM", "Nama penyewa", "Barang", "Tanggal Sewa",
             "Rencana Kembali", "Tanggal Kembali", "Terlambat (Hari)",
             "Denda", "Status", "Dibuat oleh", "Dikembalikan oleh",
-            "Dibatalkan oleh", "Alasan pembatalan", "Catatan",
+            "Dibatalkan oleh", "Waktu pembatalan", "Alasan pembatalan", "Catatan",
         ]
         st.download_button(
             "Unduh penyewaan (CSV)",

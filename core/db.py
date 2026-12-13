@@ -615,13 +615,139 @@ def _seed(conn, seed_example_students=False):
     _normalize_inventory_codes(conn)
     conn.commit()
 
-def init_db(reset=False):
-    seed_example_students = reset or not DB_PATH.exists()
+def _seed_demo_transactions():
+    with connect() as conn:
+        if conn.execute(
+            "SELECT 1 FROM schema_migrations WHERE version='demo_transactions_v1'"
+        ).fetchone():
+            return
+        if conn.execute("SELECT COUNT(*) FROM peminjaman").fetchone()[0]:
+            return
+
+        students = conn.execute(
+            "SELECT id FROM mahasiswa ORDER BY nim LIMIT 2"
+        ).fetchall()
+        inventory = conn.execute(
+            "SELECT id,kode,harga FROM inventaris WHERE kode IN ('AUD-001','ATB-001')"
+        ).fetchall()
+        students_by_order = [row["id"] for row in students]
+        inventory_by_code = {row["kode"]: row for row in inventory}
+        if len(students_by_order) < 2 or not {"AUD-001", "ATB-001"}.issubset(
+            inventory_by_code
+        ):
+            raise RuntimeError("Data contoh untuk transaksi simulasi belum tersedia.")
+
+        today = date.today()
+        previous_date = today.replace(day=1) - timedelta(days=3)
+        planned_return = previous_date + timedelta(days=1)
+        returned_date = previous_date + timedelta(days=2)
+        created_at = datetime.now().isoformat(sep=" ", timespec="seconds")
+
+        completed_code = _next_loan_code(conn)
+        completed = conn.execute(
+            """INSERT INTO peminjaman
+            (kode,mahasiswa_id,tanggal_pinjam,tanggal_rencana_kembali,status,
+             catatan,created_by,returned_by)
+            VALUES(?,?,?,?, 'Selesai',?,?,?)""",
+            (
+                completed_code,
+                students_by_order[0],
+                previous_date.isoformat(),
+                planned_return.isoformat(),
+                "DATA SIMULASI UAS",
+                "alvina",
+                "meisaroh",
+            ),
+        )
+        conn.execute(
+            """INSERT INTO detail_peminjaman
+            (peminjaman_id,inventaris_id,kode_barang,nama_barang,harga_satuan,
+             jumlah,kondisi_barang)
+            SELECT ?,i.id,i.kode,i.nama,i.harga,1,'Baik'
+            FROM inventaris i WHERE i.id=?""",
+            (completed.lastrowid, inventory_by_code["AUD-001"]["id"]),
+        )
+        late_days, fine = hitung_denda(planned_return, returned_date)
+        conn.execute(
+            """INSERT INTO pengembalian
+            (peminjaman_id,tanggal_pengembalian,status_pengembalian,
+             kondisi_barang,lama_terlambat,denda_per_hari,total_denda,catatan)
+            VALUES(?,?, 'Terlambat','Baik',?,?,?,'DATA SIMULASI UAS')""",
+            (
+                completed.lastrowid,
+                returned_date.isoformat(),
+                late_days,
+                DENDA_PER_HARI,
+                fine,
+            ),
+        )
+        _write_audit(
+            conn,
+            {"username": "alvina", "role": "petugas"},
+            "transaksi_dibuat",
+            f"Nota simulasi {completed_code} dibuat.",
+        )
+        _write_audit(
+            conn,
+            {"username": "meisaroh", "role": "petugas"},
+            "transaksi_dikembalikan",
+            f"Nota simulasi {completed_code} dikembalikan.",
+        )
+
+        canceled_code = _next_loan_code(conn)
+        canceled = conn.execute(
+            """INSERT INTO peminjaman
+            (kode,mahasiswa_id,tanggal_pinjam,tanggal_rencana_kembali,status,
+             catatan,created_by,canceled_by,canceled_at,cancellation_reason,
+             alasan_batal)
+            VALUES(?,?,?,?,'Dibatalkan',?,'alvina','nailil',?,?,?)""",
+            (
+                canceled_code,
+                students_by_order[1],
+                today.isoformat(),
+                (today + timedelta(days=2)).isoformat(),
+                "DATA SIMULASI UAS",
+                created_at,
+                "Data simulasi pembatalan untuk pengujian.",
+                "Data simulasi pembatalan untuk pengujian.",
+            ),
+        )
+        conn.execute(
+            """INSERT INTO detail_peminjaman
+            (peminjaman_id,inventaris_id,kode_barang,nama_barang,harga_satuan,
+             jumlah)
+            SELECT ?,i.id,i.kode,i.nama,i.harga,1
+            FROM inventaris i WHERE i.id=?""",
+            (canceled.lastrowid, inventory_by_code["ATB-001"]["id"]),
+        )
+        _write_audit(
+            conn,
+            {"username": "alvina", "role": "petugas"},
+            "transaksi_dibuat",
+            f"Nota simulasi {canceled_code} dibuat.",
+        )
+        _write_audit(
+            conn,
+            {"username": "nailil", "role": "kepala"},
+            "transaksi_dibatalkan",
+            f"Nota {canceled_code} dibatalkan. Alasan: Data simulasi pembatalan untuk pengujian.",
+        )
+        conn.execute(
+            "INSERT INTO schema_migrations(version) VALUES('demo_transactions_v1')"
+        )
+        conn.commit()
+
+
+def init_db(reset=False, seed_demo_data=True):
+    database_is_new = reset or not DB_PATH.exists()
+    seed_example_students = database_is_new
     if reset and DB_PATH.exists():
         DB_PATH.unlink()
     with connect() as conn:
         _seed(conn, seed_example_students=seed_example_students)
         migrate_schema(conn)
+    if seed_demo_data and database_is_new:
+        _seed_demo_transactions()
 
 
 def verify_user(username, password):
@@ -973,12 +1099,14 @@ def set_user_status(username, status, actor=None):
         conn.commit()
 
 
-def change_password(actor, current_password, new_password):
+def change_password(actor, current_password, new_password, confirm_password=None):
     _require_role(actor, {"petugas", "kepala", "owner"})
     current_value = str(current_password or "")
     new_value = str(new_password or "")
     if len(new_value) < 6:
         raise ValueError("Password baru harus terdiri dari minimal 6 karakter.")
+    if confirm_password is not None and new_value != str(confirm_password):
+        raise ValueError("Konfirmasi password baru tidak cocok.")
     with connect() as conn:
         user = conn.execute(
             "SELECT password_hash FROM users WHERE id=?",
@@ -990,6 +1118,8 @@ def change_password(actor, current_password, new_password):
         if not hmac.compare_digest(user["password_hash"], current_hash):
             raise ValueError("Password saat ini salah.")
         new_hash = hashlib.sha256(new_value.encode("utf-8")).hexdigest()
+        if hmac.compare_digest(user["password_hash"], new_hash):
+            raise ValueError("Password baru tidak boleh sama dengan password saat ini.")
         conn.execute(
             "UPDATE users SET password_hash=? WHERE id=?",
             (new_hash, actor["id"]),
@@ -1136,6 +1266,74 @@ def execute(sql, params=()):
         conn.commit()
         return cur.lastrowid
 
+
+def _period_business_summary(conn, start_date, end_date):
+    period = (start_date, end_date)
+    row = conn.execute(
+        """SELECT
+        (SELECT COUNT(*) FROM peminjaman
+         WHERE tanggal_pinjam BETWEEN ? AND ?) AS total_transaksi,
+        (SELECT COALESCE(SUM(d.harga_satuan*d.jumlah),0)
+         FROM detail_peminjaman d JOIN peminjaman p ON p.id=d.peminjaman_id
+         WHERE p.status!='Dibatalkan'
+           AND p.tanggal_pinjam BETWEEN ? AND ?) AS total_pendapatan_sewa,
+        (SELECT COALESCE(SUM(r.total_denda),0)
+         FROM pengembalian r JOIN peminjaman p ON p.id=r.peminjaman_id
+         WHERE p.status!='Dibatalkan'
+           AND p.tanggal_pinjam BETWEEN ? AND ?) AS total_denda""",
+        (*period, *period, *period),
+    ).fetchone()
+    total_units = conn.execute(
+        "SELECT COALESCE(SUM(jumlah),0) FROM inventaris"
+    ).fetchone()[0]
+    period_days = (
+        date.fromisoformat(end_date) - date.fromisoformat(start_date)
+    ).days + 1
+    rented_unit_days = 0
+    if total_units and period_days > 0:
+        rows = conn.execute(
+            """SELECT p.tanggal_pinjam,p.status,d.jumlah,
+            r.tanggal_pengembalian
+            FROM peminjaman p
+            JOIN detail_peminjaman d ON d.peminjaman_id=p.id
+            LEFT JOIN pengembalian r ON r.peminjaman_id=p.id
+            WHERE p.status!='Dibatalkan'
+              AND p.tanggal_pinjam<=?
+              AND (r.tanggal_pengembalian IS NULL OR r.tanggal_pengembalian>=?)""",
+            (end_date, start_date),
+        ).fetchall()
+        period_start = date.fromisoformat(start_date)
+        period_end = date.fromisoformat(end_date) + timedelta(days=1)
+        today_end = date.today() + timedelta(days=1)
+        for rental in rows:
+            rental_start = max(
+                date.fromisoformat(rental["tanggal_pinjam"]),
+                period_start,
+            )
+            rental_end = (
+                date.fromisoformat(rental["tanggal_pengembalian"])
+                if rental["tanggal_pengembalian"]
+                else today_end
+            )
+            overlap_end = min(rental_end, period_end, today_end)
+            rented_unit_days += max(
+                0,
+                (overlap_end - rental_start).days,
+            ) * int(rental["jumlah"])
+    return {
+        "total_transaksi": int(row["total_transaksi"]),
+        "total_pendapatan_sewa": int(row["total_pendapatan_sewa"]),
+        "total_denda": int(row["total_denda"]),
+        "total_pendapatan": int(row["total_pendapatan_sewa"])
+        + int(row["total_denda"]),
+        "persentase_pemanfaatan": (
+            rented_unit_days * 100 / (total_units * period_days)
+            if total_units and period_days > 0
+            else 0.0
+        ),
+    }
+
+
 def dashboard_stats(start_date=None, end_date=None):
     with connect() as c:
         stats = {
@@ -1148,50 +1346,33 @@ def dashboard_stats(start_date=None, end_date=None):
         }
         if start_date is None or end_date is None:
             return stats
-        period = (start_date, end_date)
+        summary = _period_business_summary(c, start_date, end_date)
         stats.update(
             {
-                "total_transaksi": c.execute(
-                    """SELECT COUNT(*) FROM peminjaman
-                    WHERE tanggal_pinjam BETWEEN ? AND ?""",
-                    period,
-                ).fetchone()[0],
+                "total_transaksi": summary["total_transaksi"],
                 "barang_disewa": c.execute(
                     """SELECT COALESCE(SUM(d.jumlah),0)
                     FROM peminjaman p
                     JOIN detail_peminjaman d ON d.peminjaman_id=p.id
                     WHERE p.status='Dipinjam'
                       AND p.tanggal_pinjam BETWEEN ? AND ?""",
-                    period,
+                    (start_date, end_date),
                 ).fetchone()[0],
                 "transaksi_selesai": c.execute(
                     """SELECT COUNT(*) FROM peminjaman
                     WHERE status='Selesai' AND tanggal_pinjam BETWEEN ? AND ?""",
-                    period,
+                    (start_date, end_date),
                 ).fetchone()[0],
                 "transaksi_dibatalkan": c.execute(
                     """SELECT COUNT(*) FROM peminjaman
                     WHERE status='Dibatalkan' AND tanggal_pinjam BETWEEN ? AND ?""",
-                    period,
+                    (start_date, end_date),
                 ).fetchone()[0],
-                "total_denda": c.execute(
-                    """SELECT COALESCE(SUM(r.total_denda),0)
-                    FROM peminjaman p
-                    JOIN pengembalian r ON r.peminjaman_id=p.id
-                    WHERE p.tanggal_pinjam BETWEEN ? AND ?""",
-                    period,
-                ).fetchone()[0],
-                "total_sewa": c.execute(
-                    """SELECT COALESCE(SUM(d.harga_satuan*d.jumlah),0)
-                    FROM peminjaman p
-                    JOIN detail_peminjaman d ON d.peminjaman_id=p.id
-                    WHERE p.status!='Dibatalkan'
-                      AND p.tanggal_pinjam BETWEEN ? AND ?""",
-                    period,
-                ).fetchone()[0],
+                "total_denda": summary["total_denda"],
+                "total_sewa": summary["total_pendapatan_sewa"],
             }
         )
-        stats["total_pendapatan"] = int(stats["total_sewa"]) + int(stats["total_denda"])
+        stats["total_pendapatan"] = summary["total_pendapatan"]
         return stats
 
 
@@ -1205,29 +1386,22 @@ def owner_dashboard_data(start_date, end_date, actor=None):
     if start > end:
         raise ValueError("Tanggal mulai tidak boleh melewati tanggal akhir.")
     period = (start.isoformat(), end.isoformat())
+    period_days = (end - start).days + 1
+    previous_end = start - timedelta(days=1)
+    previous_start = previous_end - timedelta(days=period_days - 1)
+    previous_period = (previous_start.isoformat(), previous_end.isoformat())
     with connect() as conn:
+        summary = _period_business_summary(conn, *period)
         data = {
             "total_inventaris": conn.execute(
                 "SELECT COALESCE(SUM(jumlah),0) FROM inventaris"
             ).fetchone()[0],
-            "total_transaksi": conn.execute(
-                "SELECT COUNT(*) FROM peminjaman WHERE tanggal_pinjam BETWEEN ? AND ?",
-                period,
-            ).fetchone()[0],
-            "total_pendapatan_sewa": conn.execute(
-                """SELECT COALESCE(SUM(d.harga_satuan*d.jumlah),0)
-                FROM detail_peminjaman d
-                JOIN peminjaman p ON p.id=d.peminjaman_id
-                WHERE p.status!='Dibatalkan'
-                  AND p.tanggal_pinjam BETWEEN ? AND ?""",
-                period,
-            ).fetchone()[0],
-            "total_denda": conn.execute(
-                """SELECT COALESCE(SUM(r.total_denda),0)
-                FROM pengembalian r JOIN peminjaman p ON p.id=r.peminjaman_id
-                WHERE p.tanggal_pinjam BETWEEN ? AND ?""",
-                period,
-            ).fetchone()[0],
+            **summary,
+            "perbandingan_periode": _period_business_summary(
+                conn,
+                *previous_period,
+            ),
+            "periode_sebelumnya": previous_period,
             "stok_inventaris": [
                 dict(row)
                 for row in conn.execute(
@@ -1244,10 +1418,10 @@ def owner_dashboard_data(start_date, end_date, actor=None):
                     (SELECT COALESCE(SUM(d.harga_satuan*d.jumlah),0)
                      FROM detail_peminjaman d WHERE d.peminjaman_id=p.id)
                     ELSE 0 END),0) AS pendapatan_sewa,
-                COALESCE(SUM(
+                COALESCE(SUM(CASE WHEN p.status!='Dibatalkan' THEN
                     (SELECT COALESCE(r.total_denda,0) FROM pengembalian r
                      WHERE r.peminjaman_id=p.id)
-                ),0) AS pendapatan_denda
+                    ELSE 0 END),0) AS pendapatan_denda
                 FROM peminjaman p
                 WHERE p.tanggal_pinjam BETWEEN ? AND ?
                 GROUP BY p.tanggal_pinjam ORDER BY p.tanggal_pinjam""",
@@ -1294,6 +1468,9 @@ def owner_dashboard_data(start_date, end_date, actor=None):
                 """SELECT p.kode,p.tanggal_pinjam,m.nama AS penyewa,p.status,
                 COALESCE(GROUP_CONCAT(d.nama_barang || ' x ' || d.jumlah, ', '),'')
                     AS barang,
+                p.created_by,p.canceled_by,p.canceled_at,
+                COALESCE(NULLIF(p.alasan_batal,''),p.cancellation_reason)
+                    AS cancellation_reason,
                 CASE WHEN p.status='Dibatalkan' THEN 0 ELSE
                     COALESCE(SUM(d.harga_satuan*d.jumlah),0)
                 END AS pendapatan_sewa,
@@ -1309,8 +1486,15 @@ def owner_dashboard_data(start_date, end_date, actor=None):
         ]
         for row in data["transaksi"]:
             row["total_pendapatan"] = (
-                int(row["pendapatan_sewa"]) + int(row["pendapatan_denda"])
+                int(row["pendapatan_sewa"])
+                + (
+                    0
+                    if row["status"] == "Dibatalkan"
+                    else int(row["pendapatan_denda"])
+                )
             )
+            if row["status"] == "Dibatalkan":
+                row["pendapatan_denda"] = 0
         return data
 
 def _next_loan_code(conn):
@@ -1449,8 +1633,14 @@ def cancel_loan(loan_id, reason, actor=None):
                 )
         c.execute(
             """UPDATE peminjaman SET status='Dibatalkan',canceled_by=?,
-            cancellation_reason=?,alasan_batal=? WHERE id=?""",
-            (actor["username"], reason_value, reason_value, loan_id),
+            canceled_at=?,cancellation_reason=?,alasan_batal=? WHERE id=?""",
+            (
+                actor["username"],
+                datetime.now().isoformat(sep=" ", timespec="seconds"),
+                reason_value,
+                reason_value,
+                loan_id,
+            ),
         )
         _write_audit(
             c,

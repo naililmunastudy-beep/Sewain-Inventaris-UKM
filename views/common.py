@@ -101,7 +101,7 @@ def format_rupiah_column(values):
 def loan_rows(where="", params=()):
     return db.query("""
       SELECT p.id,p.kode,p.mahasiswa_id,m.nim,m.nama,p.tanggal_pinjam,p.tanggal_rencana_kembali,
-      p.status,p.catatan,p.created_by,p.returned_by,p.canceled_by,
+      p.status,p.catatan,p.created_by,p.returned_by,p.canceled_by,p.canceled_at,
       COALESCE(NULLIF(p.alasan_batal,''),p.cancellation_reason) AS cancellation_reason,
       r.tanggal_pengembalian,r.lama_terlambat,r.total_denda,
       r.status_pengembalian,r.kondisi_barang AS kondisi_pengembalian,
