@@ -33,6 +33,8 @@ def _render_table(frame, column_config):
 
 @st.dialog("Edit data inventaris", width="medium")
 def _edit_inventory_dialog(inventory_id):
+    if not require_roles({"kepala"}):
+        return
     item = db.query(
         """SELECT id,nama,kategori_id,jumlah,tersedia,harga,kondisi,lokasi
         FROM inventaris WHERE id=?""",

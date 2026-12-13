@@ -14,7 +14,7 @@ ANGGOTA_PENYUSUN = [
 
 
 def render():
-    if not require_roles({"petugas", "kepala"}):
+    if not require_roles({"kepala"}):
         return
     header(
         "TENTANG",

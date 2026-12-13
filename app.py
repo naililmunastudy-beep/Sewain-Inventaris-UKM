@@ -13,6 +13,7 @@ st.set_page_config(
 
 from core import db, styles
 from core.utils import HALAMAN
+from views.common import PESAN_AKSES_PIMPINAN
 from views import (
     audit_log,
     auth,
@@ -92,6 +93,14 @@ operational_pages = {
     "Inventaris",
     "Data Penyewa",
 }
+petugas_menu = [
+    "Dashboard",
+    "Inventaris",
+    "Data Penyewa",
+    "Penyewaan Baru",
+    "Pengembalian",
+    "Riwayat Penyewaan",
+]
 kepala_pages = operational_pages | {
     "Laporan",
     "Tentang",
@@ -118,6 +127,9 @@ def _navigasi(halaman):
 
 st.session_state.setdefault("nav", default_page)
 if st.session_state["nav"] not in allowed_pages:
+    if current_user["role"] == "petugas":
+        st.error(PESAN_AKSES_PIMPINAN)
+        st.stop()
     st.session_state["nav"] = default_page
 
 ikon_navigasi = {
@@ -150,7 +162,8 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
     st.markdown("### Menu Utama")
-    for halaman in HALAMAN:
+    menu_pages = petugas_menu if current_user["role"] == "petugas" else HALAMAN
+    for halaman in menu_pages:
         if halaman not in allowed_pages:
             continue
         st.button(

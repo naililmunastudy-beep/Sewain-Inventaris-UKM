@@ -22,7 +22,7 @@ def _format_rupiah_opsional(nilai):
     )
 
 
-def _render_history_table(frame):
+def _render_history_table(frame, is_petugas=False):
     st.markdown(
         """
         <style>
@@ -36,6 +36,9 @@ def _render_history_table(frame):
         """,
         unsafe_allow_html=True,
     )
+    if is_petugas:
+        st.table(frame)
+        return
     st.dataframe(
         frame,
         column_config={
@@ -61,6 +64,12 @@ def render():
     period = date_period_filter("history")
     if period is None:
         return
+    is_petugas = st.session_state["current_user"]["role"] == "petugas"
+    if is_petugas:
+        st.info(
+            "Jika terjadi kesalahan input nota, silakan laporkan kepada Kepala "
+            "Divisi Logistik untuk pembatalan resmi."
+        )
     status = st.selectbox(
         "Filter status",
         ["Semua", "Dipinjam", "Selesai", "Dibatalkan"],
@@ -111,13 +120,14 @@ def render():
             "Dibuat oleh","Dikembalikan oleh","Dibatalkan oleh",
             "Alasan pembatalan","Catatan","Jejak transaksi",
         ]
-        _render_history_table(df)
-        st.download_button(
-            "Unduh Laporan CSV",
-            df.to_csv(index=False).encode("utf-8-sig"),
-            "riwayat_penyewaan.csv",
-            "text/csv",
-        )
+        _render_history_table(df, is_petugas)
+        if not is_petugas:
+            st.download_button(
+                "Unduh Laporan CSV",
+                df.to_csv(index=False).encode("utf-8-sig"),
+                "riwayat_penyewaan.csv",
+                "text/csv",
+            )
         pilihan=st.selectbox(
             "Pilih transaksi",
             rows,
@@ -220,11 +230,12 @@ def render():
             "Catatan",
             "Jejak transaksi",
         ]
-        st.download_button(
-            "Unduh Laporan CSV",
-            pd.DataFrame(columns=empty_columns).to_csv(index=False).encode(
-                "utf-8-sig"
-            ),
-            "riwayat_penyewaan.csv",
-            "text/csv",
-        )
+        if not is_petugas:
+            st.download_button(
+                "Unduh Laporan CSV",
+                pd.DataFrame(columns=empty_columns).to_csv(index=False).encode(
+                    "utf-8-sig"
+                ),
+                "riwayat_penyewaan.csv",
+                "text/csv",
+            )

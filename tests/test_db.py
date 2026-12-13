@@ -3,8 +3,12 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from core import db
+from views import dashboard
+from views import common as view_common
+from views import riwayat
 
 
 class DatabaseWorkflowTests(unittest.TestCase):
@@ -471,6 +475,12 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.assertEqual(stats["barang_disewa"], 0)
         self.assertEqual(stats["total_denda"], db.DENDA_PER_HARI)
         self.assertEqual(
+            stats["tersedia"],
+            db.query("SELECT COALESCE(SUM(tersedia),0) AS total FROM inventaris")[0][
+                "total"
+            ],
+        )
+        self.assertEqual(
             db.query("SELECT tersedia FROM inventaris WHERE id=?", (item["id"],))[0][
                 "tersedia"
             ],
@@ -518,6 +528,61 @@ class DatabaseWorkflowTests(unittest.TestCase):
                 "D3-Teknik Informatika",
                 self.kepala,
             )
+
+
+class PetugasViewAccessTests(unittest.TestCase):
+    def test_dashboard_metrics_hide_financial_summary_only_for_petugas(self):
+        stats = {
+            "tersedia": 7,
+            "unit": 10,
+            "total_transaksi": 4,
+            "terlambat": 1,
+            "barang_disewa": 2,
+            "transaksi_selesai": 3,
+            "transaksi_dibatalkan": 1,
+            "total_pendapatan": 125000,
+        }
+
+        petugas_metrics = dashboard._dashboard_metrics(stats, "petugas")
+        kepala_metrics = dashboard._dashboard_metrics(stats, "kepala")
+
+        self.assertEqual(len(petugas_metrics), 4)
+        self.assertEqual(petugas_metrics[0], ("Stok tersedia / total unit", "7 / 10"))
+        self.assertEqual(petugas_metrics[1], ("Unit sedang dipinjam", 3))
+        self.assertNotIn("pendapatan", str(petugas_metrics).casefold())
+        self.assertIn("Total Pendapatan (Sewa & Denda)", [m[0] for m in kepala_metrics])
+
+    def test_dashboard_actor_values_normalize_null_nan_and_empty_strings(self):
+        for value in (None, float("nan"), "", "   "):
+            self.assertEqual(dashboard._display_actor(value), "-")
+        self.assertEqual(dashboard._display_actor("alvina"), "alvina")
+
+    def test_petugas_direct_access_uses_pimpinan_denial_message(self):
+        class FakeStreamlit:
+            session_state = {"current_user": {"role": "petugas"}}
+
+            def __init__(self):
+                self.errors = []
+
+            def error(self, message):
+                self.errors.append(message)
+
+        fake_st = FakeStreamlit()
+        with patch.object(view_common, "st", fake_st):
+            self.assertFalse(view_common.require_roles({"kepala"}))
+
+        self.assertEqual(
+            fake_st.errors,
+            ["Akses ditolak: Menu ini hanya dapat diakses oleh pimpinan/admin."],
+        )
+
+    def test_petugas_history_table_omits_dataframe_export_toolbar(self):
+        fake_st = MagicMock()
+        with patch.object(riwayat, "st", fake_st):
+            riwayat._render_history_table(object(), is_petugas=True)
+
+        fake_st.table.assert_called_once()
+        fake_st.dataframe.assert_not_called()
 
 
 if __name__ == "__main__":

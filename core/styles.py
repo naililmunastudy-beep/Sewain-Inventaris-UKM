@@ -11,6 +11,12 @@ def inject():
     [data-testid="stMainBlockContainer"] { padding-top:1.5rem;padding-bottom:2rem; }
     [data-testid="stSidebar"] { background:linear-gradient(180deg,#102a56 0%,#174a91 100%); }
     [data-testid="stSidebar"] * { color:#f4f8ff !important; }
+    [data-testid="stSidebar"] [data-testid="stTextInputRootElement"] { background:#f7faff !important;border:1px solid #bfd3ec !important; }
+    [data-testid="stSidebar"] [data-testid="stTextInputField"] { color:#172b4d !important;caret-color:#172b4d !important;background:transparent !important; }
+    [data-testid="stSidebar"] [data-testid="stTextInputRootElement"] button[aria-label="Show password"],
+    [data-testid="stSidebar"] [data-testid="stTextInputRootElement"] button[aria-label="Hide password"],
+    [data-testid="stSidebar"] [data-testid="stTextInputRootElement"] button[aria-label="Show password"] *,
+    [data-testid="stSidebar"] [data-testid="stTextInputRootElement"] button[aria-label="Hide password"] * { color:#526b8a !important; }
     [data-testid="stSidebar"] div[data-testid="stButton"] > button[kind="secondary"] { background:transparent !important;border:1px solid transparent !important;color:#f4f8ff !important;box-shadow:none !important; }
     [data-testid="stSidebar"] div[data-testid="stButton"] > button[kind="secondary"]:hover { background:#ffffff1c !important;border-color:#ffffff30 !important; }
     [data-testid="stSidebar"] div[data-testid="stButton"] > button[kind="primary"] { background:#b9d7ff !important;border-color:#b9d7ff !important;color:#102a56 !important;box-shadow:0 4px 12px #061b3933 !important; }

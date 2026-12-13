@@ -1141,6 +1141,7 @@ def dashboard_stats(start_date=None, end_date=None):
         stats = {
           "inventaris": c.execute("SELECT COUNT(*) FROM inventaris").fetchone()[0],
           "unit": c.execute("SELECT COALESCE(SUM(jumlah),0) FROM inventaris").fetchone()[0],
+          "tersedia": c.execute("SELECT COALESCE(SUM(tersedia),0) FROM inventaris").fetchone()[0],
           "dipinjam": c.execute("SELECT COUNT(*) FROM peminjaman WHERE status='Dipinjam'").fetchone()[0],
           "terlambat": c.execute("SELECT COUNT(*) FROM peminjaman WHERE status='Dipinjam' AND tanggal_rencana_kembali < ?",(date.today().isoformat(),)).fetchone()[0],
           "mahasiswa": c.execute("SELECT COUNT(*) FROM mahasiswa").fetchone()[0],

@@ -3,6 +3,11 @@ from datetime import date
 import streamlit as st
 from core import db
 
+PESAN_AKSES_PIMPINAN = (
+    "Akses ditolak: Menu ini hanya dapat diakses oleh pimpinan/admin."
+)
+
+
 def header(kicker, title, subtitle):
     st.markdown(f'<div class="page-kicker">{kicker}</div><h1>{title}</h1><div class="page-intro">{subtitle}</div>', unsafe_allow_html=True)
 
@@ -10,7 +15,12 @@ def header(kicker, title, subtitle):
 def require_roles(roles):
     user = st.session_state.get("current_user")
     if not isinstance(user, dict) or user.get("role") not in roles:
-        st.error(db.PESAN_AKSES_DITOLAK)
+        message = (
+            PESAN_AKSES_PIMPINAN
+            if isinstance(user, dict) and user.get("role") == "petugas"
+            else db.PESAN_AKSES_DITOLAK
+        )
+        st.error(message)
         return False
     return True
 

@@ -32,27 +32,48 @@ def _render_recent_rentals_table(frame):
         hide_index=True,
     )
 
+
+def _dashboard_metrics(stats, role):
+    if role == "petugas":
+        return (
+            ("Stok tersedia / total unit", f'{stats["tersedia"]} / {stats["unit"]}'),
+            ("Unit sedang dipinjam", stats["unit"] - stats["tersedia"]),
+            ("Transaksi periode ini", stats["total_transaksi"]),
+            ("Transaksi terlambat", stats["terlambat"]),
+        )
+    return (
+        ("Total transaksi", stats["total_transaksi"]),
+        ("Barang sedang disewa", stats["barang_disewa"]),
+        ("Transaksi selesai", stats["transaksi_selesai"]),
+        ("Transaksi dibatalkan", stats["transaksi_dibatalkan"]),
+        (
+            "Total Pendapatan (Sewa & Denda)",
+            f"Rp{int(stats['total_pendapatan']):,}".replace(",", "."),
+        ),
+    )
+
+
+def _display_actor(value):
+    return "-" if pd.isna(value) or str(value).strip() == "" else value
+
+
 def render():
     if not require_roles({"petugas", "kepala"}):
         return
+    role = st.session_state["current_user"]["role"]
     header("RINGKASAN","Dashboard","Ringkasan inventaris dan aktivitas penyewaan UKM.")
     period = date_period_filter("dashboard")
     if period is None:
         return
     stats = db.dashboard_stats(*period)
     with st.container(horizontal=True):
-        st.metric("Total transaksi", stats["total_transaksi"])
-        st.metric("Barang sedang disewa", stats["barang_disewa"])
-        st.metric("Transaksi selesai", stats["transaksi_selesai"])
-        st.metric("Transaksi dibatalkan", stats["transaksi_dibatalkan"])
-        st.metric(
-                "Total Pendapatan (Sewa & Denda)",
-                f"Rp{int(stats['total_pendapatan']):,}".replace(",", "."),
+        for label, value in _dashboard_metrics(stats, role):
+            st.metric(label, value)
+    if role == "kepala":
+        st.caption(
+            f"Jenis inventaris: {stats['inventaris']} · Total unit: {stats['unit']} · "
+            f"Transaksi terlambat saat ini: {stats['terlambat']}"
         )
-    st.caption(
-        f"Jenis inventaris: {stats['inventaris']} · Total unit: {stats['unit']} · "
-        f"Transaksi terlambat saat ini: {stats['terlambat']}"
-    )
     st.markdown("### Transaksi pada periode")
     rows = loan_rows(
         "p.tanggal_pinjam BETWEEN ? AND ?",
@@ -82,9 +103,7 @@ def render():
             "Dibatalkan oleh",
         ]
         for column in ("Dikembalikan oleh", "Dibatalkan oleh"):
-            df[column] = df[column].map(
-                lambda value: "-" if pd.isna(value) or str(value).strip() == "" else value
-            )
+            df[column] = df[column].map(_display_actor)
         _render_recent_rentals_table(df)
     else:
         st.info("Belum ada transaksi penyewaan.")
