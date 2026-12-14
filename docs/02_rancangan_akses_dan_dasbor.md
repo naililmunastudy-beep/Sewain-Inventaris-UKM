@@ -1,59 +1,130 @@
 # Rancangan Akses dan Dasbor Keputusan
 
-Semua akun dan transaksi demo merupakan data simulasi. Mutasi diperiksa ulang
-di backend/database berdasarkan akun aktif, bukan hanya dengan menyembunyikan
-tombol di Streamlit.
-
 ## Matriks hak akses
 
 | Tindakan | Petugas | Kepala | Owner | Alasan bisnis |
 |---|---:|---:|---:|---|
-| Lihat master inventaris dan riwayat operasional | Ya | Ya | KPI/rincian saja | Petugas menjalankan proses; Kepala mengawasi; Owner hanya membaca ringkasan. |
-| Catat penyewa dan transaksi / pengembalian | Ya | Ya | Tidak | Pencatatan dilakukan pelaksana operasional. |
-| Ubah master inventaris dan penyewa | Tidak | Ya | Tidak | Perubahan master dipusatkan pada pengawas. |
-| Batalkan transaksi aktif dengan alasan | Tidak | Ya | Tidak | Koreksi perlu alasan dan jejak audit. |
-| Kelola akun dan status pengguna | Tidak | Ya | Tidak | Administrasi akun berada pada Kepala. |
-| Baca Dasbor KPI dan unduh CSV Owner | Tidak | Tidak | Ya | Owner memakai data baca-saja untuk keputusan. |
-| Ganti sandi sendiri | Ya | Ya | Ya | Setiap pengguna menjaga akun pribadinya. |
-| Serah terima jabatan Owner/Kepala | Tidak | Ya | Tidak | Kepala aktif melakukan transfer; sistem menonaktifkan pejabat lama. |
+| Melihat Dashboard operasional | C/R | C/R | Tidak | Ringkasan operasional untuk pelaksana dan pengawas. |
+| Melihat master inventaris dan detail penyewa | R | CRUD | Tidak | Petugas hanya melihat stok; Kepala mengelola master. |
+| Menambah/mengubah penyewa | C/U terbatas | CRUD | Tidak | Penyewa dicatat layanan; koreksi master berada pada Kepala. |
+| Membuat penyewa baru dan penyewaan | C/R | C/R | Tidak | Pencatatan dilakukan oleh pelaksana. |
+| Memproses pengembalian | C/R | C/R | Tidak | Pengembalian dicatat operasional/pengawas; bukan keputusan Owner. |
+| Melihat riwayat penyewaan | R | R | Tidak | Riwayat dipakai operasional dan koreksi. |
+| Membatalkan nota dengan alasan | Tidak | Ya | Tidak | Koreksi membutuhkan kewenangan Kepala dan jejak pembatal. |
+| Mengelola inventaris/barang | Tidak | CRUD | Tidak | Master stok dan kode barang dikelola Kepala. |
+| Mengelola akun pengguna/status | Tidak | CRUD/Status | Tidak | Administrasi akun dipusatkan pada Kepala. |
+| Serah terima Kepala atau Owner | Tidak | Ya | Tidak | Kepala aktif menjalankan transfer dan memproses audit. |
+| Melihat Log Aktivitas | Tidak | R | Tidak | Pengawasan aktivitas internal. |
+| Membuat laporan operasional/CSV Kepala | Tidak | R/Unduh | Tidak | Kepala meninjau laporan periode operasional. |
+| Membaca Dasbor KPI Owner | Tidak | Tidak | R | Owner memantau performa secara baca-saja. |
+| Mengunduh CSV rincian Owner | Tidak | Tidak | R | CSV dipakai pencocokan rincian keputusan. |
+| Ganti sandi sendiri | Ya | Ya | Ya | Setiap akun menjaga kata sandinya sendiri. |
 
-Backend memeriksa `role` dan status `Aktif` terhadap baris pengguna saat
-melakukan mutasi. Sistem mempertahankan satu akun aktif untuk masing-masing
-jabatan Owner dan Kepala melalui operasi administrasi/serah terima.
+Keterangan matriks: C=Create, R=Read, U=Update, D=Delete. Semua keputusan
+hak akses juga diperiksa ulang pada fungsi `core/db.py` melalui `role` dan
+status akun `Aktif`; tombol yang disembunyikan bukan satu-satunya pengaman.
+
+## Urutan menu sidebar aktual
+
+### Petugas
+
+1. Dashboard
+2. Inventaris
+3. Data Penyewa
+4. Penyewaan Baru
+5. Pengembalian
+6. Riwayat Penyewaan
+
+### Kepala
+
+1. Dashboard
+2. Inventaris
+3. Data Penyewa
+4. Penyewaan Baru
+5. Pengembalian
+6. Riwayat Penyewaan
+7. Laporan
+8. Log Aktivitas
+9. Manajemen Akun Pengguna
+10. Tentang
+
+### Owner
+
+1. Dasbor KPI Owner
+
+Semua role dapat membuka pengaturan **Ganti sandi sendiri** pada sidebar,
+kemudian logout melalui tombol **Keluar / Logout**.
+
+## Single Active Role dan Serah Terima Jabatan
+
+- Sistem memakai role tunggal pada satu akun: `petugas`, `kepala`, atau `owner`.
+- Status akun hanya bernilai `Aktif` atau `Nonaktif`.
+- Maksimal satu akun aktif dengan role `kepala`; maksimal satu akun aktif dengan role `owner`.
+- Saat menjadikan/menambah pemegang Kepala atau Owner baru, pemegang lama aktif dinonaktifkan dan menjadi jejak serah terima.
+- Serah terima dapat memakai akun Petugas aktif sebagai pengganti atau membuat akun pengganti baru.
+- Saat Kepala menyerahkan jabatan, sesi Kepala lama langsung keluar agar transfer dapat dimulai dari akun baru.
+- Status petugas dapat diaktifkan/dinonaktifkan oleh Kepala, kecuali status akun Kepala sendiri. Status Kepala/Owner tidak diubah lewat status tab, tetapi melalui serah terima jabatan.
+- Akun `Nonaktif` ditolak saat login dan sesi aktif dicabut saat aplikasi membaca ulang data pengguna.
+- Jejak pembuat, pengembalian, pembatalan, dan audit tetap tersimpan meskipun akun kemudian dinonaktifkan.
 
 ## Empat pertanyaan uji Dasbor
 
-1. **Siapa dan keputusan apa?** Owner membaca Dasbor Keputusan untuk
-   memprioritaskan pemeriksaan stok, pengadaan, dan evaluasi pemanfaatan barang.
-2. **Apa rumus dan sumber KPI?** Pendapatan sewa adalah jumlah
-   `harga_satuan × jumlah` dari detail nota yang tidak batal; pendapatan denda
-   berasal dari `pengembalian.total_denda` untuk nota tidak batal. Total
-   penyewaan menghitung nota pada periode termasuk batal; total inventaris
-   adalah jumlah unit master saat ini. Sumbernya tabel `peminjaman`,
-   `detail_peminjaman`, `pengembalian`, dan `inventaris`.
-3. **Kapan dan apa pembandingnya?** Filter tanggal berlaku pada KPI periode,
-   tren, status, peringkat barang, rincian dan CSV. Pembanding adalah rentang
-   berurutan tepat sebelumnya. Bulan penuh dibandingkan dengan bulan kalender
-   penuh sebelumnya; bulan berjalan dibandingkan sampai tanggal kalender yang
-   sama pada bulan sebelumnya (dibatasi akhir bulan). Rentang kustom memakai
-   jumlah hari yang sama. KPI stok rendah (tersedia `<= 2`) dan total unit
-   inventaris adalah kondisi saat ini, tidak berubah saat filter periode
-   berubah. Periode kosong menghasilkan nol dan grafik/tabel kosong; persentase
-   perubahan tidak dihitung dengan pembagi nol.
-4. **Lalu apa?** Periksa stok <= 2 sebelum memutuskan pengadaan; tinjau
-   pemanfaatan inventaris dan transaksi batal. Setelah tindakan, bandingkan
-   periode setara berikutnya dan cocokkan rincian KPI dengan CSV.
+### 1. Siapa dan keputusan apa?
 
-## KPI dan tindak lanjut
+Owner adalah satu-satunya pengguna yang memakai halaman Dasbor KPI. Owner
+membaca performa dan keputusan pengadaan/prioritas; Owner tidak mencatat
+transaksi, mengubah inventaris, atau mengelola akun.
 
-| KPI | Sifat | Rumus/sumber |
+### 2. Apa KPI, rumus, dan sumbernya?
+
+| KPI | Jenis | Rumus/sumber aktual |
 |---|---|---|
-| Total inventaris | Kondisi saat ini | Jumlah unit pada `inventaris.jumlah`. |
-| Total penyewaan | Periode | Jumlah nota berdasarkan `tanggal_pinjam`, semua status; transaksi batal tidak menghasilkan pendapatan. |
-| Pendapatan sewa dan denda | Periode | Detail nota aktif/selesai ditambah denda pengembalian nota non-batal. |
-| Pemanfaatan inventaris | Periode | Unit-hari disewa dibagi unit inventaris × hari periode. |
-| Stok rendah | Kondisi saat ini | Jumlah barang dengan stok tersedia <= 2. |
+| Total inventaris | Kondisi saat ini | `SUM(inventaris.jumlah)`. |
+| Total penyewaan | Periode | Jumlah baris `peminjaman` pada rentang tanggal, termasuk status batal. |
+| Pendapatan sewa | Periode | `SUM(detail_peminjaman.harga_satuan × jumlah)` pada nota bukan `Dibatalkan`. |
+| Pendapatan denda | Periode | `SUM(pengembalian.total_denda)` pada nota bukan `Dibatalkan`. |
+| Stok menipis | Kondisi saat ini | Jumlah jenis barang dengan `inventaris.tersedia <= 2`. |
+| Pemanfaatan inventaris | Periode | Unit-hari disewa dibagi `total unit saat ini × jumlah hari periode`, dengan bobot jumlah barang pada detail. |
 
-Angka transaksi dan pendapatan pada KPI, grafik, rincian, dan CSV Owner
-bersumber dari agregasi `owner_dashboard_data`; transaksi batal tetap tampak
-pada distribusi status tetapi pendapatannya nol.
+Angka transaksi batal tetap dihitung pada distribusi status/total nota periode,
+tetapi pendapatan sewa dan denda dikunci nol.
+
+### 3. Kapan dan apa pembandingnya?
+
+Filter Owner menerima tanggal mulai dan akhir. Perbandingan otomatis:
+
+- Bulan penuh: membandingkan bulan kalender penuh sebelumnya.
+- Bulan berjalan: membandingkan sampai tanggal kalender yang sama pada bulan sebelumnya, dibatasi akhir bulan.
+- Rentang kustom: menggunakan rentang tepat sebelumnya dengan jumlah hari sama.
+- Bulan/kategori yang kosong menghasilkan nol dan tabel/grafik kosong, tanpa persentase terhadap pembagi nol.
+
+KPI kondisi saat ini—total unit dan stok menipis—tidak berubah saat filter
+periode dipilih karena bersumber dari kondisi stok saat ini.
+
+### 4. Lalu apa tindak lanjutnya?
+
+- Periksa stok barang tersedia `<= 2` sebelum memutuskan pengadaan.
+- Tinjau barang populer dan frekuensi pemakaian untuk menetapkan prioritas stok.
+- Tinjau tren pendapatan sewa/denda untuk menilai pemanfaatan periode.
+- Tinjau transaksi batal pada grafik status untuk koreksi proses, tanpa menganggapnya sebagai pendapatan.
+- Cocokkan rincian transaksi dengan CSV; nilai kartu, grafik, tabel, dan CSV menggunakan agregasi rekap Owner yang sama.
+
+## Komponen Dashboard
+
+### Dashboard Operasional
+
+- Ringkasan jumlah jenis barang, total unit, unit tersedia, nota aktif, keterlambatan, dan penyewa.
+- Kartu perubahan stok/nota operasional sesuai periode dashboard.
+- Tabel singkat inventaris, penyewa aktif, dan daftar nota relevan.
+- Navigasi menuju penyewaan, pengembalian, riwayat, dan master data.
+
+### Dashboard KPI Owner
+
+- Kartu KPI periode dan kondisi saat ini.
+- Perbandingan dengan periode setara sebelumnya.
+- Grafik tren pendapatan sewa dan denda.
+- Grafik/legenda distribusi status `Dipinjam`, `Selesai`, `Dibatalkan`.
+- Peringkat barang populer berdasarkan frekuensi/unit terdisewa.
+- Daftar stok menipis dan indikator tindak lanjut.
+- Tabel rincian transaksi beserta pembuat/pembatal/alasan.
+- Tombol unduh CSV dengan kolom yang berasal dari sumber rincian yang sama.
