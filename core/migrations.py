@@ -1,5 +1,5 @@
 from datetime import date
-import hashlib
+from keamanan import hash_password
 
 from core.utils import DENDA_PER_HARI, PROGRAM_STUDI_PER_JURUSAN
 
@@ -121,7 +121,7 @@ def migrate_schema(conn):
                 (
                     name,
                     username,
-                    hashlib.sha256(password.encode("utf-8")).hexdigest(),
+                    hash_password(password),
                     role,
                     "Aktif",
                 ),

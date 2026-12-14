@@ -12,6 +12,7 @@ from views.common import (
     loan_rows,
     require_roles,
 )
+from laporan import ekspor_csv, rekap_operasional
 
 
 def _render_inventory_report(rows):
@@ -70,7 +71,10 @@ def render():
     period = date_period_filter("report")
     if period is None:
         return
-    stats=db.dashboard_stats(*period)
+    stats = rekap_operasional(
+        *period,
+        actor=st.session_state["current_user"],
+    )
     with st.container(horizontal=True):
         st.metric("Total transaksi", stats["total_transaksi"])
         st.metric("Barang sedang disewa", stats["barang_disewa"])
@@ -98,7 +102,12 @@ def render():
             "Disewa", "Harga", "Kondisi", "Lokasi",
         ]
         _render_inventory_report(inv)
-        st.download_button("Unduh inventaris (CSV)",df.to_csv(index=False).encode("utf-8-sig"),"laporan_inventaris.csv","text/csv")
+        st.download_button(
+            "Unduh inventaris (CSV)",
+            ekspor_csv(df),
+            "laporan_inventaris.csv",
+            "text/csv",
+        )
     st.markdown("### Laporan penyewaan")
     status_filter = st.selectbox(
         "Filter status penyewaan",
@@ -145,7 +154,7 @@ def render():
         display_table(df2)
         st.download_button(
             "Unduh penyewaan (CSV)",
-            df2.to_csv(index=False).encode("utf-8-sig"),
+            ekspor_csv(df2),
             f"laporan_penyewaan_{period[0]}_{period[1]}.csv",
             "text/csv",
         )
@@ -159,9 +168,7 @@ def render():
         ]
         st.download_button(
             "Unduh penyewaan (CSV)",
-            pd.DataFrame(columns=empty_columns).to_csv(index=False).encode(
-                "utf-8-sig"
-            ),
+            ekspor_csv(pd.DataFrame(columns=empty_columns)),
             f"laporan_penyewaan_{period[0]}_{period[1]}.csv",
             "text/csv",
         )

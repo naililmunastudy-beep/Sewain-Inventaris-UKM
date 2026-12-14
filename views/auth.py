@@ -3,6 +3,7 @@ from pathlib import Path
 import streamlit as st
 
 from core import db
+import keamanan
 
 
 LOGO_PATH = Path(__file__).resolve().parents[1] / "assets" / "sewain_logo_transparent.png"
@@ -30,7 +31,7 @@ def _show_login():
                 "Hubungi Kepala Divisi Logistik aktif jika terjadi kesalahan."
             )
             return
-        user = db.verify_user(username, password)
+        user = keamanan.validasi_login(username, password)
         if user is None:
             exists = db.query(
                 "SELECT 1 FROM users WHERE username=?",

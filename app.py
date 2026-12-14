@@ -10,7 +10,7 @@ st.set_page_config(
 )
 
 from core import db, styles
-from core.utils import HALAMAN
+import keamanan
 from views.common import PESAN_AKSES_PIMPINAN
 from views import (
     audit_log,
@@ -83,14 +83,6 @@ RUTE = {
     "Manajemen Akun Pengguna": manajemen_akun.render,
 }
 
-operational_pages = {
-    "Dashboard",
-    "Penyewaan Baru",
-    "Pengembalian",
-    "Riwayat Penyewaan",
-    "Inventaris",
-    "Data Penyewa",
-}
 petugas_menu = [
     "Dashboard",
     "Inventaris",
@@ -99,17 +91,18 @@ petugas_menu = [
     "Pengembalian",
     "Riwayat Penyewaan",
 ]
-kepala_pages = operational_pages | {
-    "Laporan",
-    "Tentang",
-    "Log Aktivitas",
-    "Manajemen Akun Pengguna",
-}
-allowed_pages = {
-    "petugas": operational_pages,
-    "kepala": kepala_pages,
-    "owner": {"Dasbor KPI Owner"},
+role_menus = {
+    "petugas": petugas_menu,
+    "kepala": [
+        *petugas_menu,
+        "Laporan",
+        "Log Aktivitas",
+        "Manajemen Akun Pengguna",
+        "Tentang",
+    ],
+    "owner": ["Dasbor KPI Owner"],
 }[current_user["role"]]
+allowed_pages = set(role_menus)
 default_page = (
     "Dasbor KPI Owner"
     if current_user["role"] == "owner"
@@ -160,10 +153,7 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
     st.markdown("### Menu Utama")
-    menu_pages = petugas_menu if current_user["role"] == "petugas" else HALAMAN
-    for halaman in menu_pages:
-        if halaman not in allowed_pages:
-            continue
+    for halaman in role_menus:
         st.button(
             halaman,
             key=f"nav_{halaman}",
@@ -219,7 +209,7 @@ with st.sidebar:
                 st.error("Semua kolom kata sandi wajib diisi.")
             else:
                 try:
-                    db.change_password(
+                    keamanan.ganti_password_sendiri(
                         current_user,
                         current_password,
                         new_password,

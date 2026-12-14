@@ -1,107 +1,121 @@
-# Sewain — Sistem Penyewaan Inventaris UKM
+# SEWAIN — Sistem Penyewaan Inventaris UKM
 
-Aplikasi berbasis Streamlit untuk mencatat inventaris, kategori, mahasiswa/penyewa, penyewaan, pengembalian, dan laporan.
+**URL aplikasi live:** belum dikonfigurasi. Tautan akan ditambahkan setelah aplikasi dipublikasikan dan diuji.
+**Repositori:** [naililmunastudy-beep/Sewain-Inventaris-UKM](https://github.com/naililmunastudy-beep/Sewain-Inventaris-UKM)
 
-## Menjalankan di VS Code
+SEWAIN membantu Divisi Logistik UKM mengelola inventaris, data penyewa, transaksi penyewaan dan pengembalian, denda, serta laporan. Semua nama, akun, penyewa, dan transaksi contoh di repositori ini merupakan **data simulasi**.
 
-1. Buka folder proyek di VS Code, yaitu folder yang langsung berisi
-   `app.py`, `core/`, dan `views/`.
-2. Pastikan Python 3.10+ terpasang.
-3. Buka Terminal di VS Code, lalu buat virtual environment:
+## Anggota kelompok
 
-   ```bash
-   python -m venv .venv
-   ```
+| Anggota | Peran dalam proyek |
+|---|---|
+| Nailil Muna | Anggota Kelompok 5 |
+| Alvina Anggi Fitria | Anggota Kelompok 5 |
+| Mei Saroh | Anggota Kelompok 5 |
+| Ayu Wulandari | Anggota Kelompok 5 |
 
-4. Aktifkan environment:
-   - Windows PowerShell: `.\.venv\Scripts\Activate.ps1`
-   - Windows CMD: `.venv\Scripts\activate.bat`
-   - macOS/Linux: `source .venv/bin/activate`
+## Peran aplikasi dan akun demo
 
-5. Instal dependensi:
+| Peran | Tanggung jawab dan akses | Username demo | Password simulasi |
+|---|---|---|---|
+| Petugas | Melihat enam menu operasional, mencatat penyewa dan transaksi, memproses pengembalian, serta melihat riwayat. Tidak dapat mengubah inventaris, mengelola akun, atau membatalkan transaksi. | `alvina` / `meisaroh` | `alvina123` / `meisaroh123` |
+| Kepala | Mengakses menu operasional dan administrasi, mengelola inventaris/akun, membuat laporan, melihat audit log, serta membatalkan transaksi dengan alasan. Serah terima jabatan menjaga hanya satu Kepala aktif. | `nailil` | `nailil123` |
+| Owner | Membaca Dasbor KPI, tren, prioritas stok, rincian, dan CSV. Tidak dapat mengubah data bisnis; dapat mengganti sandi sendiri dari sidebar. Hanya ada satu Owner aktif. | `ayu` | `ayu123` |
 
-   ```bash
-   python -m pip install -r requirements.txt
-   ```
+Akun tersebut hanya untuk demo lokal berbasis data fiktif. Password disimpan sebagai hash SHA-256, bukan teks biasa. Ganti password demo sebelum aplikasi digunakan di lingkungan non-demo.
 
-6. Jalankan aplikasi:
+## Arsitektur dan struktur repositori
 
-   ```bash
-   python -m streamlit run app.py
-   ```
+Struktur mengikuti pemisahan antarmuka, database, keamanan, dan laporan pada [repositori acuan iggbudi/uasp](https://github.com/iggbudi/uasp), dengan nama dan alur bisnis SEWAIN. Implementasi yang telah ada di `core/` dan `views/` dipertahankan; modul di root menyediakan antarmuka yang lebih mudah dikenali untuk deliverable UAS.
 
-   `python -m streamlit` menjalankan Streamlit melalui Python dari environment
-   aktif, tanpa bergantung pada launcher yang mungkin menyimpan lokasi lama.
+```text
+app.py                 Entry point Streamlit dan navigasi berdasarkan role
+database.py            Antarmuka database SQLite (implementasi di core/db.py)
+keamanan.py            Hash, autentikasi, ganti password, dan audit aktivitas
+laporan.py             Ringkasan operasional Kepala dan ekspor CSV
+laporan_owner.py       KPI, perbandingan, dan ekspor CSV Owner
+core/
+  db.py                Skema, migrasi, transaksi, role backend, dan seed demo
+  migrations.py        Migrasi schema dan akun resmi
+  styles.py            Tema aplikasi
+  utils.py             Validasi penyewa dan konstanta bisnis
+views/                 Halaman autentikasi, operasional, administrasi, dan KPI
+assets/                Logo aplikasi
+tests/                 Uji otomatis dan bukti visual simulasi
+docs/                  ERD, matriks akses/KPI, pengujian, panduan
+requirements.txt       Dependensi aplikasi
+requirements-uji.txt   Dependensi aplikasi dan pytest
+TESTING.md             Akun demo dan panduan skenario pengujian
+```
 
-Jika proyek atau `.venv` dipindahkan dari lokasi lain dan aktivasi environment
-gagal, buat ulang `.venv` di folder proyek ini lalu instal kembali dependensi.
-Aplikasi akan terbuka di browser.
+Tabel utama SQLite: `users` (termasuk status Aktif/Nonaktif), `kategori`,
+`inventaris`, `mahasiswa` (master penyewa), `peminjaman` (nota penyewaan),
+`detail_peminjaman`, `pengembalian`, dan `audit_logs`. Nama tabel lama
+dipertahankan agar migrasi dan transaksi yang telah ada tidak rusak.
+Pembatalan nota bersifat soft-cancel: status, pembuat, pembatal, waktu, alasan,
+dan pemulihan stok disimpan tanpa menghapus transaksi.
 
-Aplikasi meminta pengguna masuk sebelum menampilkan menu utama. Database SQLite
-berada di `core/sewain.db` dan dibuat otomatis dari data contoh jika belum tersedia.
-Database baru juga mendapat dua transaksi simulasi lintas periode (transaksi selesai
-dan transaksi batal) dengan identitas fiktif. Database yang sudah ada tidak
-ditambahi transaksi contoh.
+## Instalasi dan menjalankan lokal
 
-Untuk uji coba awal, gunakan akun personel resmi:
+Kebutuhan: Python 3.12, PowerShell di Windows, dan Git. Jalankan perintah
+dari folder yang berisi `app.py`.
 
-- Alvina Anggi (Petugas): `alvina` / `alvina123`
-- Mei Saroh (Petugas): `meisaroh` / `meisaroh123`
-- Nailil Muna (Kepala): `nailil` / `nailil123`
-- Ayu Wulandari (Owner): `ayu` / `ayu123`
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
 
-Password disimpan sebagai hash SHA-256. Pengguna dapat mendaftar sebagai
-petugas dan mengganti sandi sendiri dari sidebar setelah memasukkan sandi saat
-ini. Database lama dimigrasikan tanpa menghapus transaksi atau stok; akun
-bawaan lama diganti dengan empat akun personel resmi.
+Aplikasi membuat `core/sewain.db` beserta akun, master simulasi, dan transaksi
+demo ketika database baru atau belum memiliki transaksi. Seed demo mencakup transaksi aktif, selesai,
+dan batal dalam tiga periode kalender, termasuk stok prioritas `<= 2`. Pada
+Streamlit Community Cloud, database SQLite dapat ter-reset saat container
+dibangun ulang; inisialisasi otomatis mengisi ulang data simulasi agar demo
+tetap dapat digunakan.
 
-`Petugas` mencatat penyewa, menjalankan penyewaan dan pengembalian, serta hanya
-dapat melihat inventaris. `Kepala` mengelola master inventaris dan akun,
-mengoreksi transaksi dengan pembatalan beralasan, dan melihat jejak aktivitas.
-`Owner` hanya mendapat dasbor KPI read-only dan laporan strategis. Aksi login,
-transaksi, stok, akun, dan sandi dicatat pada audit log yang hanya dapat dibuka
-oleh Kepala.
+### Uji lokal dan reset database
 
-Dashboard Owner menampilkan pemantau dan rentang tanggal, KPI, perbandingan
-dengan rentang sebelumnya yang berdurasi sama, tren pendapatan, rincian transaksi,
-dan rekomendasi tindak lanjut. Persentase pemanfaatan dihitung dari unit-hari
-penyewaan dibanding total unit-hari inventaris pada periode tersebut. Nilai
-transaksi batal tidak dihitung sebagai pendapatan. Pembatalan baru menyimpan
-pengguna, waktu, alasan, dan status pada transaksi tanpa menghapus riwayat.
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-uji.txt
+.\.venv\Scripts\python.exe -m pytest -q
+```
 
-Lihat [TESTING.md](./TESTING.md) untuk skenario uji demo dan perintah menjalankan
-pengujian otomatis.
+Tes menggunakan database sementara dan tidak mengubah database demo.
+Untuk menginisialisasi ulang database lokal beserta data simulasi, hentikan
+aplikasi lalu jalankan:
 
-Halaman Pengembalian mencatat tanggal kembali aktual dan kondisi setiap barang. Keterlambatan dikenai denda Rp1.500 per hari; lama keterlambatan, tarif, dan total denda disimpan bersama riwayat pengembalian.
+```powershell
+.\.venv\Scripts\python.exe -c "from core import db; db.init_db(reset=True)"
+```
 
-Menu Tentang menampilkan deskripsi aplikasi, tim penyusun Kelompok 5, dan kontak.
+Untuk pengujian database baru tanpa transaksi demo:
 
-## Data Penyewa
+```powershell
+.\.venv\Scripts\python.exe -c "from core import db; db.init_db(reset=True, seed_demo_data=False)"
+```
 
-Menu Data Penyewa menyimpan dan mengelola data master penyewa, termasuk NIM,
-nama, jurusan, program studi, nomor telepon, dan email. Jurusan dan program
-studi wajib diisi; perubahan data dilakukan melalui ikon edit pada kolom EDIT
-di tabel. Form Penyewaan Baru hanya meminta NIM dan menggunakan data penyewa
-dari master.
+Atur `SEWAIN_DB_PATH` untuk mengarahkan SQLite ke lokasi sementara yang berbeda.
+Jangan mengunggah database lokal atau file rahasia ke repositori.
+
+## Dokumentasi tugas akhir
+
+- [ERD dan kamus data](docs/01_erd_dan_kamus_data.md)
+- [Rancangan akses dan Dasbor KPI](docs/02_rancangan_akses_dan_dasbor.md)
+- [Hasil skenario pengujian](docs/03_hasil_pengujian.md)
+- [Panduan pengguna](docs/04_panduan_pengguna.md)
+- [Catatan pengujian tambahan](TESTING.md)
 
 ## Deploy ke Streamlit Community Cloud
 
-1. Buat repositori GitHub baru, lalu unggah folder proyek ini. Jangan unggah
-   `.venv`; folder tersebut sudah dicantumkan di `.gitignore`.
-2. Buka <https://share.streamlit.io>, masuk dengan GitHub, lalu pilih
-   **Create app**.
-3. Pilih repositori dan cabang GitHub proyek, isi:
-   - **Main file path:** `app.py`
-   - **App URL:** pilih nama aplikasi yang tersedia
-4. Pilih **Deploy**. Streamlit akan memasang dependency dari `requirements.txt`.
+Pilih repositori ini dan set **Main file path** ke `app.py`. Streamlit memasang
+paket dari `requirements.txt`. Pastikan URL live dapat dibuka tanpa login
+GitHub, semua akun demo berfungsi, lalu perbarui tautan **URL aplikasi live**
+di bagian atas README. Belum ada URL live yang terkonfigurasi pada repositori
+ini; jangan menganggap aplikasi sudah dipublikasikan.
 
-Database SQLite tidak dipakai sebagai penyimpanan produksi permanen pada
-Streamlit Community Cloud. Perubahan data dapat hilang ketika aplikasi direstart
-atau container dibuat ulang. Untuk demo, aplikasi membuat database baru secara
-otomatis dari data contoh. Untuk penggunaan produksi, gunakan hosting dengan
-volume disk persisten atau pindahkan penyimpanan ke database eksternal seperti
-PostgreSQL.
+## Sumber dan Alat Bantu
 
-URL Live belum dikonfigurasi di repository ini. Setelah deploy, tambahkan URL
-yang dihasilkan Streamlit Community Cloud ke bagian ini dan verifikasi akun demo
-sebelum mengirimkan tautan UAS.
+- Spesifikasi tugas: `soal-project-uas.md`, Pemrograman Bisnis dan Perancangan Sistem Administrasi.
+- Acuan struktur deliverable: [iggbudi/uasp](https://github.com/iggbudi/uasp). Struktur dan istilah diadaptasi untuk sistem sewa inventaris SEWAIN.
+- Dokumentasi resmi Python (`sqlite3`, `hashlib`), Streamlit, pandas, Altair, dan pytest.
+- Alat bantu AI: Copilot SDK di VS Code digunakan untuk membantu meninjau struktur, menyusun perubahan kode, dan dokumentasi. Perubahan diverifikasi dengan tes otomatis; tim tetap perlu memahami dan memeriksa hasil akhir.

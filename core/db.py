@@ -1,5 +1,4 @@
-import hashlib
-import hmac
+import calendar
 import os
 import sqlite3
 import re
@@ -7,6 +6,7 @@ from pathlib import Path
 from datetime import date, datetime, timedelta
 from core.migrations import migrate_schema
 from core.utils import DENDA_PER_HARI, validasi_penyewa
+from keamanan import hash_password, verify_password
 
 DB_PATH = Path(
     os.environ.get(
@@ -461,6 +461,11 @@ def _require_role(actor, allowed_roles):
         raise PermissionError(PESAN_AKSES_DITOLAK)
 
 
+def assert_role(actor, allowed_roles):
+    """Periksa role dan status akun di sisi database."""
+    _require_role(actor, allowed_roles)
+
+
 def _write_audit(conn, actor, action, detail):
     conn.execute(
         """INSERT INTO audit_logs(waktu,username,role,aksi,detail)
@@ -473,6 +478,16 @@ def _write_audit(conn, actor, action, detail):
             detail,
         ),
     )
+
+
+def record_activity(actor, action, detail=""):
+    _require_role(actor, {"petugas", "kepala", "owner"})
+    action_value = str(action or "").strip()
+    if not action_value:
+        raise ValueError("Jenis aktivitas wajib diisi.")
+    with connect() as conn:
+        _write_audit(conn, actor, action_value, str(detail or "").strip())
+        conn.commit()
 
 
 def _seed(conn, seed_example_students=False):
@@ -638,9 +653,13 @@ def _seed_demo_transactions():
             raise RuntimeError("Data contoh untuk transaksi simulasi belum tersedia.")
 
         today = date.today()
-        previous_date = today.replace(day=1) - timedelta(days=3)
-        planned_return = previous_date + timedelta(days=1)
-        returned_date = previous_date + timedelta(days=2)
+        previous_month_start = today.replace(day=1) - timedelta(days=1)
+        previous_month_start = previous_month_start.replace(day=1)
+        two_months_prior_end = previous_month_start - timedelta(days=1)
+        completed_date = two_months_prior_end.replace(day=1) + timedelta(days=5)
+        canceled_date = previous_month_start + timedelta(days=5)
+        planned_return = completed_date + timedelta(days=1)
+        returned_date = planned_return + timedelta(days=2)
         created_at = datetime.now().isoformat(sep=" ", timespec="seconds")
 
         completed_code = _next_loan_code(conn)
@@ -652,7 +671,7 @@ def _seed_demo_transactions():
             (
                 completed_code,
                 students_by_order[0],
-                previous_date.isoformat(),
+                completed_date.isoformat(),
                 planned_return.isoformat(),
                 "DATA SIMULASI UAS",
                 "alvina",
@@ -704,8 +723,8 @@ def _seed_demo_transactions():
             (
                 canceled_code,
                 students_by_order[1],
-                today.isoformat(),
-                (today + timedelta(days=2)).isoformat(),
+                canceled_date.isoformat(),
+                (canceled_date + timedelta(days=2)).isoformat(),
                 "DATA SIMULASI UAS",
                 created_at,
                 "Data simulasi pembatalan untuk pengujian.",
@@ -732,6 +751,44 @@ def _seed_demo_transactions():
             "transaksi_dibatalkan",
             f"Nota {canceled_code} dibatalkan. Alasan: Data simulasi pembatalan untuk pengujian.",
         )
+
+        active_code = _next_loan_code(conn)
+        active = conn.execute(
+            """INSERT INTO peminjaman
+            (kode,mahasiswa_id,tanggal_pinjam,tanggal_rencana_kembali,status,
+             catatan,created_by)
+            VALUES(?,?,?,?, 'Dipinjam',?,'alvina')""",
+            (
+                active_code,
+                students_by_order[0],
+                today.isoformat(),
+                (today + timedelta(days=3)).isoformat(),
+                "DATA SIMULASI UAS",
+            ),
+        )
+        conn.execute(
+            """INSERT INTO detail_peminjaman
+            (peminjaman_id,inventaris_id,kode_barang,nama_barang,harga_satuan,
+             jumlah,kondisi_barang)
+            SELECT ?,i.id,i.kode,i.nama,i.harga,1,'Baik'
+            FROM inventaris i WHERE i.kode='AUD-004'""",
+            (active.lastrowid,),
+        )
+        conn.execute(
+            "UPDATE inventaris SET tersedia=tersedia-1 WHERE kode='AUD-004'"
+        )
+        _write_audit(
+            conn,
+            {"username": "alvina", "role": "petugas"},
+            "transaksi_dibuat",
+            f"Nota simulasi {active_code} dibuat.",
+        )
+        _write_audit(
+            conn,
+            {"username": "alvina", "role": "petugas"},
+            "stok_diubah",
+            f"Barang AUD-004 berkurang 1 unit karena transaksi {active_code}.",
+        )
         conn.execute(
             "INSERT INTO schema_migrations(version) VALUES('demo_transactions_v1')"
         )
@@ -744,9 +801,17 @@ def init_db(reset=False, seed_demo_data=True):
     if reset and DB_PATH.exists():
         DB_PATH.unlink()
     with connect() as conn:
+        if not seed_example_students:
+            has_student_table = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mahasiswa'"
+            ).fetchone()
+            seed_example_students = (
+                has_student_table is None
+                or conn.execute("SELECT COUNT(*) FROM mahasiswa").fetchone()[0] == 0
+            )
         _seed(conn, seed_example_students=seed_example_students)
         migrate_schema(conn)
-    if seed_demo_data and database_is_new:
+    if seed_demo_data:
         _seed_demo_transactions()
 
 
@@ -770,8 +835,7 @@ def verify_user(username, password):
         if user["status"] != "Aktif":
             conn.commit()
             return None
-        password_hash = hashlib.sha256(str(password).encode("utf-8")).hexdigest()
-        if not hmac.compare_digest(user["password_hash"], password_hash):
+        if not verify_password(password, user["password_hash"]):
             _write_audit(
                 conn,
                 {"username": user["username"], "role": user["role"]},
@@ -818,7 +882,7 @@ def register_user(nama_lengkap, username, password):
     if len(password_value) < 6:
         raise ValueError("Password harus terdiri dari minimal 6 karakter.")
 
-    password_hash = hashlib.sha256(password_value.encode("utf-8")).hexdigest()
+    password_hash = hash_password(password_value)
     with connect() as conn:
         if conn.execute(
             "SELECT 1 FROM users WHERE username=?", (username_value,)
@@ -874,7 +938,7 @@ def create_managed_user(nama_lengkap, username, password, role, actor=None):
                 (
                     nama_value,
                     username_value,
-                    hashlib.sha256(password_value.encode("utf-8")).hexdigest(),
+                    hash_password(password_value),
                     role,
                 ),
             )
@@ -1018,7 +1082,7 @@ def transfer_jabatan(role, nama_pengganti="", username_pengganti="", password_pe
                     (
                         new_name,
                         new_username,
-                        hashlib.sha256(new_password.encode("utf-8")).hexdigest(),
+                        hash_password(new_password),
                         role,
                     ),
                 )
@@ -1119,11 +1183,10 @@ def change_password(actor, current_password, new_password, confirm_password=None
         ).fetchone()
         if user is None:
             raise ValueError("Akun pengguna tidak ditemukan.")
-        current_hash = hashlib.sha256(current_value.encode("utf-8")).hexdigest()
-        if not hmac.compare_digest(user["password_hash"], current_hash):
+        if not verify_password(current_value, user["password_hash"]):
             raise ValueError("Password saat ini salah.")
-        new_hash = hashlib.sha256(new_value.encode("utf-8")).hexdigest()
-        if hmac.compare_digest(user["password_hash"], new_hash):
+        new_hash = hash_password(new_value)
+        if verify_password(new_value, user["password_hash"]):
             raise ValueError("Password baru tidak boleh sama dengan password saat ini.")
         conn.execute(
             "UPDATE users SET password_hash=? WHERE id=?",
@@ -1381,6 +1444,29 @@ def dashboard_stats(start_date=None, end_date=None):
         return stats
 
 
+def _comparison_period(start, end):
+    previous_month_end = start.replace(day=1) - timedelta(days=1)
+    is_full_calendar_month = (
+        start.day == 1
+        and (start.year, start.month) == (end.year, end.month)
+        and end.day == calendar.monthrange(end.year, end.month)[1]
+    )
+    if is_full_calendar_month:
+        return (
+            previous_month_end.replace(day=1),
+            previous_month_end,
+        )
+    if start.day == 1 and end == date.today():
+        return (
+            previous_month_end.replace(day=1),
+            previous_month_end.replace(day=min(end.day, previous_month_end.day)),
+        )
+
+    period_days = (end - start).days + 1
+    previous_end = start - timedelta(days=1)
+    return previous_end - timedelta(days=period_days - 1), previous_end
+
+
 def owner_dashboard_data(start_date, end_date, actor=None):
     _require_role(actor, {"owner"})
     try:
@@ -1391,9 +1477,7 @@ def owner_dashboard_data(start_date, end_date, actor=None):
     if start > end:
         raise ValueError("Tanggal mulai tidak boleh melewati tanggal akhir.")
     period = (start.isoformat(), end.isoformat())
-    period_days = (end - start).days + 1
-    previous_end = start - timedelta(days=1)
-    previous_start = previous_end - timedelta(days=period_days - 1)
+    previous_start, previous_end = _comparison_period(start, end)
     previous_period = (previous_start.isoformat(), previous_end.isoformat())
     with connect() as conn:
         summary = _period_business_summary(conn, *period)

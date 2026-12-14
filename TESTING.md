@@ -5,7 +5,8 @@
 Jalankan dari folder proyek agar modul `core` ditemukan:
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m pip install -r requirements-uji.txt
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
 Tes database menggunakan SQLite sementara dan tidak mengubah database demo.
@@ -23,7 +24,7 @@ Tes database menggunakan SQLite sementara dan tidak mengubah database demo.
 
 Hasil berikut berasal dari pengujian workflow pada database SQLite sementara
 serta pemeriksaan UI lokal. Skenario otomatis dijalankan dengan
-`python -m unittest discover -s tests -v`; hasil terakhir: **21 tes lulus**.
+`python -m pytest -q`; hasil terakhir: **24 tes lulus**.
 Screenshot UI disimpan di `tests/` dan hanya berisi data simulasi.
 
 | No. | Masukan dan langkah | Hasil yang diharapkan | Hasil aktual | Status | Bukti |

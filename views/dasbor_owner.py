@@ -5,8 +5,8 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from core import db
 from views.common import header, require_roles
+from laporan_owner import ekspor_csv_owner, rekap_owner
 
 
 _ICON_PATHS = {
@@ -334,38 +334,7 @@ def _render_status_legend(status_values):
 
 
 def _owner_report_csv(transactions):
-    columns = [
-        "Kode Transaksi",
-        "Tanggal Transaksi",
-        "Penyewa",
-        "Barang",
-        "Status",
-        "Dibuat oleh",
-        "Dibatalkan oleh",
-        "Waktu pembatalan",
-        "Alasan pembatalan",
-        "Pendapatan Sewa",
-        "Pendapatan Denda",
-        "Total Pendapatan",
-    ]
-    rows = [
-        {
-            "Kode Transaksi": row["kode"],
-            "Tanggal Transaksi": row["tanggal_pinjam"],
-            "Penyewa": row["penyewa"],
-            "Barang": row["barang"] or "-",
-            "Status": row["status"],
-            "Dibuat oleh": row["created_by"] or "-",
-            "Dibatalkan oleh": row["canceled_by"] or "-",
-            "Waktu pembatalan": row["canceled_at"] or "-",
-            "Alasan pembatalan": row["cancellation_reason"] or "-",
-            "Pendapatan Sewa": int(row["pendapatan_sewa"]),
-            "Pendapatan Denda": int(row["pendapatan_denda"]),
-            "Total Pendapatan": int(row["total_pendapatan"]),
-        }
-        for row in transactions
-    ]
-    return pd.DataFrame(rows, columns=columns).to_csv(index=False)
+    return ekspor_csv_owner(transactions)
 
 
 def _render_period_comparison(current, previous, current_period, previous_period):
@@ -402,7 +371,12 @@ def _render_period_comparison(current, previous, current_period, previous_period
         .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
         .encode(
             x=alt.X("Periode:N", title=None),
-            y=alt.Y("Pendapatan:Q", title="Pendapatan (Rp)", axis=alt.Axis(format=",.0f")),
+            y=alt.Y(
+                "Pendapatan:Q",
+                title="Pendapatan (Rp)",
+                axis=alt.Axis(format=",.0f"),
+                scale=alt.Scale(zero=True),
+            ),
             xOffset="Jenis pendapatan:N",
             color=alt.Color(
                 "Jenis pendapatan:N",
@@ -463,7 +437,7 @@ def render():
         return
     period = (start_date.isoformat(), end_date.isoformat())
     try:
-        data = db.owner_dashboard_data(
+        data = rekap_owner(
             period[0],
             period[1],
             st.session_state["current_user"],

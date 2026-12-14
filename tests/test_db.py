@@ -9,6 +9,10 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from core import db
+import keamanan
+import database
+import laporan
+import laporan_owner
 from views import dashboard
 from views import common as view_common
 from views.dasbor_owner import _owner_report_csv
@@ -474,11 +478,9 @@ class DatabaseWorkflowTests(unittest.TestCase):
             date.fromisoformat,
             data["periode_sebelumnya"],
         )
-        self.assertEqual(
-            (current_end - current_start).days,
-            (previous_end - previous_start).days,
-        )
         self.assertEqual(previous_end, current_start - timedelta(days=1))
+        self.assertEqual(previous_start, date(2026, 11, 1))
+        self.assertEqual(previous_end, date(2026, 11, 30))
         with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
             db.owner_dashboard_data("2026-12-01", "2026-12-31", self.kepala)
         with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
@@ -515,14 +517,17 @@ class DatabaseWorkflowTests(unittest.TestCase):
         previous_db_path = db.DB_PATH
         db.DB_PATH = test_db_path
         try:
+            test_db_path.parent.mkdir(parents=True, exist_ok=True)
+            test_db_path.touch()
+            db.connect().close()
             db.init_db()
             rows = db.query(
                 """SELECT p.tanggal_pinjam,p.status,p.created_by,p.canceled_by,
                 p.canceled_at,p.cancellation_reason
                 FROM peminjaman p ORDER BY p.tanggal_pinjam"""
             )
-            self.assertEqual(len(rows), 2)
-            self.assertEqual(len({row["tanggal_pinjam"][:7] for row in rows}), 2)
+            self.assertEqual(len(rows), 3)
+            self.assertEqual(len({row["tanggal_pinjam"][:7] for row in rows}), 3)
             canceled = next(row for row in rows if row["status"] == "Dibatalkan")
             self.assertEqual(canceled["created_by"], "alvina")
             self.assertEqual(canceled["canceled_by"], "nailil")
@@ -530,6 +535,15 @@ class DatabaseWorkflowTests(unittest.TestCase):
             self.assertTrue(canceled["cancellation_reason"])
             self.assertTrue(
                 "simulasi" in canceled["cancellation_reason"].casefold()
+            )
+            active = next(row for row in rows if row["status"] == "Dipinjam")
+            self.assertEqual(active["created_by"], "alvina")
+            self.assertEqual(active["tanggal_pinjam"], date.today().isoformat())
+            self.assertEqual(
+                db.query(
+                    "SELECT tersedia FROM inventaris WHERE kode='AUD-004'"
+                )[0]["tersedia"],
+                0,
             )
         finally:
             db.DB_PATH = previous_db_path
@@ -616,6 +630,76 @@ class DatabaseWorkflowTests(unittest.TestCase):
                 "D3-Teknik Informatika",
                 self.kepala,
             )
+
+    def test_public_security_and_reporting_modules_use_backend_authorization(self):
+        self.assertEqual(database.verify_user("alvina", "alvina123"), self.petugas)
+        self.assertIsNone(keamanan.validasi_login("alvina", "wrong-password"))
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            laporan.rekap_operasional("2026-12-01", "2026-12-31", self.owner)
+        with self.assertRaisesRegex(PermissionError, db.PESAN_AKSES_DITOLAK):
+            laporan_owner.rekap_owner(
+                "2026-12-01",
+                "2026-12-31",
+                self.kepala,
+            )
+        self.assertEqual(
+            laporan.rekap_operasional(
+                "2026-12-01",
+                "2026-12-31",
+                self.kepala,
+            )["total_transaksi"],
+            0,
+        )
+
+    def test_owner_csv_module_keeps_cancelled_rows_at_zero_revenue(self):
+        code, _ = self._create_rental()
+        loan_id = db.query("SELECT id FROM peminjaman WHERE kode=?", (code,))[0]["id"]
+        db.cancel_loan(loan_id, "Simulasi pembatalan", self.kepala)
+        summary = laporan_owner.rekap_owner(
+            "2026-12-01",
+            "2026-12-31",
+            self.owner,
+        )
+        csv_rows = list(
+            csv.DictReader(
+                io.StringIO(laporan_owner.ekspor_csv_owner(summary["transaksi"]))
+            )
+        )
+        canceled = next(row for row in csv_rows if row["Status"] == "Dibatalkan")
+        self.assertEqual(
+            (
+                canceled["Pendapatan Sewa"],
+                canceled["Pendapatan Denda"],
+                canceled["Total Pendapatan"],
+            ),
+            ("0", "0", "0"),
+        )
+
+    def test_owner_empty_period_and_month_to_date_comparison(self):
+        empty = laporan_owner.rekap_owner(
+            "2025-01-01",
+            "2025-01-31",
+            self.owner,
+        )
+        self.assertEqual(empty["total_transaksi"], 0)
+        self.assertEqual(empty["total_pendapatan"], 0)
+        self.assertEqual(empty["tren"], [])
+        self.assertEqual(empty["transaksi"], [])
+
+        today = date.today()
+        start = today.replace(day=1)
+        mtd = laporan_owner.rekap_owner(
+            start.isoformat(),
+            today.isoformat(),
+            self.owner,
+        )
+        previous_start, previous_end = map(
+            date.fromisoformat,
+            mtd["periode_sebelumnya"],
+        )
+        expected_end_day = min(today.day, (start - timedelta(days=1)).day)
+        self.assertEqual(previous_start.day, 1)
+        self.assertEqual(previous_end.day, expected_end_day)
         with self.assertRaisesRegex(ValueError, "Nomor telepon hanya boleh"):
             db.tambah_penyewa(
                 "1234",
