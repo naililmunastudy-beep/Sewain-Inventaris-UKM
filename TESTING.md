@@ -2,14 +2,27 @@
 
 ## Pengujian otomatis
 
-Jalankan dari folder proyek agar modul `core` ditemukan:
+Pasang dependensi uji (termasuk kebutuhan aplikasi) lalu jalankan pytest dari
+folder proyek agar seluruh tes, termasuk dua file seed di root, ditemukan:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-uji.txt
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Tes database menggunakan SQLite sementara dan tidak mengubah database demo.
+Tes seed juga dapat dijalankan tanpa paket pytest dengan runner bawaan Python:
+
+```powershell
+python -m unittest -v test_seed_transaksi test_seed_owner_kpi
+```
+
+Suite unittest aplikasi yang telah ada di `tests/` dapat dijalankan terpisah:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Semua tes database menggunakan SQLite sementara dan tidak mengubah database demo.
 
 ## Akun demo
 
@@ -23,8 +36,10 @@ Tes database menggunakan SQLite sementara dan tidak mengubah database demo.
 ## Rekap black-box testing
 
 Hasil berikut berasal dari pengujian workflow pada database SQLite sementara
-serta pemeriksaan UI lokal. Skenario otomatis dijalankan dengan
-`python -m pytest -q`; hasil terakhir: **24 tes lulus**.
+serta pemeriksaan UI lokal. Setelah sinkronisasi cabang, perintah
+`python -m unittest -v tests.test_db test_seed_transaksi test_seed_owner_kpi`
+menjalankan **32 tes dan semuanya lulus**. Hasil pytest belum diverifikasi pada
+lingkungan ini.
 Screenshot UI disimpan di `tests/` dan hanya berisi data simulasi.
 
 | No. | Masukan dan langkah | Hasil yang diharapkan | Hasil aktual | Status | Bukti |
@@ -39,7 +54,7 @@ Screenshot UI disimpan di `tests/` dan hanya berisi data simulasi.
 | 8 | Batalkan transaksi tanpa mengisi alasan. | Aksi ditolak dan transaksi tidak berubah. | Database menolak alasan kosong. | LULUS | `test_petugas_cannot_cancel_and_kepala_cancel_restores_stock` |
 | 9 | Owner membuka periode yang berisi transaksi batal. | Transaksi tetap terlihat, tetapi pendapatannya nol. | KPI pendapatan mengecualikan transaksi batal; status batal tetap masuk hitungan transaksi. | LULUS | `test_owner_is_read_only_and_owner_metrics_are_period_filtered`; `evidence_owner_transactions.png` |
 | 10 | Owner mencoba membuat transaksi, mengelola akun, dan mengubah inventaris. | Semua aksi ditolak oleh pemeriksaan sisi database. | Seluruh operasi mutasi ditolak untuk role Owner. | LULUS | `test_owner_is_read_only_and_owner_metrics_are_period_filtered` |
-| 11 | Pilih rentang laporan untuk perbandingan Owner. | Rentang sebelumnya berdurasi sama dan langsung mendahului periode terpilih. | Batas periode sebelumnya dihitung dengan panjang yang sama, tanpa celah hari. | LULUS | `test_owner_is_read_only_and_owner_metrics_are_period_filtered`; `evidence_owner_comparison.png` |
+| 11 | Pilih rentang laporan untuk perbandingan Owner. | Bulan penuh dibandingkan dengan bulan penuh sebelumnya; bulan berjalan sampai tanggal ini dibandingkan sampai tanggal kalender yang sama; rentang biasa memakai durasi sama. | Periode sebelumnya mengikuti jenis rentang dan tidak menghasilkan selisih hari yang keliru. | LULUS | `test_owner_comparison_uses_calendar_months_and_month_to_date`; `evidence_owner_comparison.png` |
 | 12 | Bandingkan KPI pendapatan, tren, tabel transaksi, dan isi CSV. | Total menggunakan transaksi dan aturan perhitungan yang sama. | Jumlah tabel, tren, dan CSV sama dengan KPI untuk pendapatan periode. | LULUS | `test_owner_is_read_only_and_owner_metrics_are_period_filtered` |
 | 13 | Inisialisasi database demo yang baru. | Data fiktif mencakup dua periode dan satu transaksi batal dengan jejak lengkap. | Dua periode terisi; transaksi batal memiliki pembuat, pembatal, waktu, dan alasan. | LULUS | `test_new_database_seeds_simulated_transactions_across_periods`; `evidence_cancelled_history_row.png` |
 | 14 | Sebagai Petugas, tambah/edit/hapus inventaris atau kategori. | Aksi master data ditolak. | Operasi tambah, ubah, dan hapus ditolak untuk Petugas. | LULUS | `test_petugas_cannot_change_master_inventory` |

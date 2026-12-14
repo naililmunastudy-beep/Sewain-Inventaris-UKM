@@ -512,6 +512,47 @@ class DatabaseWorkflowTests(unittest.TestCase):
                 "Owner", "new_owner", "password123", "owner", self.owner
             )
 
+    def test_owner_comparison_uses_calendar_months_and_month_to_date(self):
+        full_month = db.owner_dashboard_data(
+            "2026-12-01",
+            "2026-12-31",
+            self.owner,
+        )
+        self.assertEqual(
+            full_month["periode_sebelumnya"],
+            ("2026-11-01", "2026-11-30"),
+        )
+
+        today = date.today()
+        month_start = today.replace(day=1)
+        previous_month_end = month_start - timedelta(days=1)
+        previous_month_start = previous_month_end.replace(day=1)
+        previous_month_same_day = previous_month_start.replace(
+            day=min(today.day, (previous_month_end - previous_month_start).days + 1)
+        )
+        month_to_date = db.owner_dashboard_data(
+            month_start.isoformat(),
+            today.isoformat(),
+            self.owner,
+        )
+        self.assertEqual(
+            month_to_date["periode_sebelumnya"],
+            (
+                previous_month_start.isoformat(),
+                previous_month_same_day.isoformat(),
+            ),
+        )
+
+        arbitrary_range = db.owner_dashboard_data(
+            "2026-12-05",
+            "2026-12-10",
+            self.owner,
+        )
+        self.assertEqual(
+            arbitrary_range["periode_sebelumnya"],
+            ("2026-11-29", "2026-12-04"),
+        )
+
     def test_new_database_seeds_simulated_transactions_across_periods(self):
         test_db_path = Path(self.temp_dir.name) / "demo" / "sewain.db"
         previous_db_path = db.DB_PATH

@@ -2,14 +2,16 @@
 venv/
 sewainvenv/
 __pycache__/
+.pytest_cache/
 *.pyc
 *.py[cod]
-.pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .env
 .env.*
 !.env.example
+*.tmp
+*.temp
 .streamlit/secrets.toml
 core/*.db
 *.db
@@ -17,8 +19,6 @@ core/*.db
 *.sqlite3
 *.db-journal
 *.log
-*.tmp
-*.temp
 *.bak
 *.swp
 *.swo

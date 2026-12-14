@@ -1,9 +1,13 @@
 # SEWAIN — Sistem Penyewaan Inventaris UKM
 
 **URL aplikasi live:** belum dikonfigurasi. Tautan akan ditambahkan setelah aplikasi dipublikasikan dan diuji.
-**Repositori:** [naililmunastudy-beep/Sewain-Inventaris-UKM](https://github.com/naililmunastudy-beep/Sewain-Inventaris-UKM)
+**Repository:** [naililmunastudy-beep/Sewain-Inventaris-UKM](https://github.com/naililmunastudy-beep/Sewain-Inventaris-UKM)
 
-SEWAIN membantu Divisi Logistik UKM mengelola inventaris, data penyewa, transaksi penyewaan dan pengembalian, denda, serta laporan. Semua nama, akun, penyewa, dan transaksi contoh di repositori ini merupakan **data simulasi**.
+SEWAIN membantu Divisi Logistik UKM mengelola inventaris, data penyewa,
+penyewaan, pengembalian, denda, dan laporan. Seluruh akun, penyewa, dan
+transaksi contoh adalah data simulasi.
+
+Dokumen jawaban: [Jawaban UAS SEWAIN](./jawaban_uas_sewain.md).
 
 ## Anggota kelompok
 
@@ -18,15 +22,21 @@ SEWAIN membantu Divisi Logistik UKM mengelola inventaris, data penyewa, transaks
 
 | Peran | Tanggung jawab dan akses | Username demo | Password simulasi |
 |---|---|---|---|
-| Petugas | Melihat enam menu operasional, mencatat penyewa dan transaksi, memproses pengembalian, serta melihat riwayat. Tidak dapat mengubah inventaris, mengelola akun, atau membatalkan transaksi. | `alvina` / `meisaroh` | `alvina123` / `meisaroh123` |
-| Kepala | Mengakses menu operasional dan administrasi, mengelola inventaris/akun, membuat laporan, melihat audit log, serta membatalkan transaksi dengan alasan. Serah terima jabatan menjaga hanya satu Kepala aktif. | `nailil` | `nailil123` |
-| Owner | Membaca Dasbor KPI, tren, prioritas stok, rincian, dan CSV. Tidak dapat mengubah data bisnis; dapat mengganti sandi sendiri dari sidebar. Hanya ada satu Owner aktif. | `ayu` | `ayu123` |
+| Petugas | Melihat enam menu operasional, mencatat penyewa/transaksi, memproses pengembalian, dan melihat riwayat. Tidak dapat mengubah inventaris, mengelola akun, atau membatalkan transaksi. | `alvina` / `meisaroh` | `alvina123` / `meisaroh123` |
+| Kepala | Mengelola inventaris dan akun, membuat laporan, meninjau audit, dan membatalkan transaksi dengan alasan. Hanya satu Kepala aktif pada satu waktu. | `nailil` | `nailil123` |
+| Owner | Membaca Dasbor KPI, tren, prioritas stok, rincian, dan CSV; tidak mengubah data bisnis. Hanya satu Owner aktif pada satu waktu. | `ayu` | `ayu123` |
 
-Akun tersebut hanya untuk demo lokal berbasis data fiktif. Password disimpan sebagai hash SHA-256, bukan teks biasa. Ganti password demo sebelum aplikasi digunakan di lingkungan non-demo.
+Akun tersebut hanya untuk demo lokal berbasis data fiktif. Password disimpan
+sebagai hash SHA-256, bukan teks biasa. Pengguna dapat mendaftar sebagai Petugas
+dan mengganti sandi sendiri dari sidebar. Database lama dimigrasikan tanpa
+menghapus transaksi atau stok. Ganti password demo sebelum aplikasi digunakan
+di lingkungan non-demo.
 
-## Arsitektur dan struktur repositori
+## Arsitektur dan struktur repository
 
-Struktur mengikuti pemisahan antarmuka, database, keamanan, dan laporan pada [repositori acuan iggbudi/uasp](https://github.com/iggbudi/uasp), dengan nama dan alur bisnis SEWAIN. Implementasi yang telah ada di `core/` dan `views/` dipertahankan; modul di root menyediakan antarmuka yang lebih mudah dikenali untuk deliverable UAS.
+Struktur mengikuti pemisahan antarmuka, database, keamanan, dan laporan pada
+[referensi iggbudi/uasp](https://github.com/iggbudi/uasp), dengan alur bisnis
+SEWAIN.
 
 ```text
 app.py                 Entry point Streamlit dan navigasi berdasarkan role
@@ -34,6 +44,10 @@ database.py            Antarmuka database SQLite (implementasi di core/db.py)
 keamanan.py            Hash, autentikasi, ganti password, dan audit aktivitas
 laporan.py             Ringkasan operasional Kepala dan ekspor CSV
 laporan_owner.py       KPI, perbandingan, dan ekspor CSV Owner
+data_awal.py           Seed akun, inventaris, dan penyewa simulasi
+seed_transaksi.py      Seed nota contoh multi-status
+seed_owner_kpi.py      Seed historis KPI tiga bulan
+isi_contoh.py          Orkestrasi seluruh seed UAS
 core/
   db.py                Skema, migrasi, transaksi, role backend, dan seed demo
   migrations.py        Migrasi schema dan akun resmi
@@ -41,11 +55,12 @@ core/
   utils.py             Validasi penyewa dan konstanta bisnis
 views/                 Halaman autentikasi, operasional, administrasi, dan KPI
 assets/                Logo aplikasi
-tests/                 Uji otomatis dan bukti visual simulasi
-docs/                  ERD, matriks akses/KPI, pengujian, panduan
+tests/                 Tes dan bukti visual simulasi
+docs/                  ERD, rancangan akses/KPI, pengujian, panduan
 requirements.txt       Dependensi aplikasi
 requirements-uji.txt   Dependensi aplikasi dan pytest
-TESTING.md             Akun demo dan panduan skenario pengujian
+requirements-test.txt  Dependensi pytest untuk tes seed
+TESTING.md             Akun demo dan panduan pengujian
 ```
 
 Tabel utama SQLite: `users` (termasuk status Aktif/Nonaktif), `kategori`,
@@ -55,10 +70,20 @@ dipertahankan agar migrasi dan transaksi yang telah ada tidak rusak.
 Pembatalan nota bersifat soft-cancel: status, pembuat, pembatal, waktu, alasan,
 dan pemulihan stok disimpan tanpa menghapus transaksi.
 
+Dashboard Owner menampilkan rentang tanggal, KPI, perbandingan periode,
+tren pendapatan, rincian transaksi, dan rekomendasi. Persentase pemanfaatan
+membandingkan unit-hari penyewaan dengan total unit-hari inventaris. Transaksi
+batal tidak dihitung sebagai pendapatan, tetapi tetap tampil pada ringkasan
+status. Semua aksi login, transaksi, stok, akun, dan sandi dicatat pada audit
+log. Denda keterlambatan adalah Rp1.500 per hari.
+
+Menu Data Penyewa menyimpan NIM, nama, jurusan, program studi, nomor telepon,
+dan email. Jurusan dan program studi wajib diisi; form Penyewaan Baru memakai
+data penyewa dari master.
+
 ## Instalasi dan menjalankan lokal
 
-Kebutuhan: Python 3.12, PowerShell di Windows, dan Git. Jalankan perintah
-dari folder yang berisi `app.py`.
+Gunakan Python 3.12 dan jalankan perintah dari folder yang berisi `app.py`:
 
 ```powershell
 py -3.12 -m venv .venv
@@ -66,12 +91,20 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Aplikasi membuat `core/sewain.db` beserta akun, master simulasi, dan transaksi
-demo ketika database baru atau belum memiliki transaksi. Seed demo mencakup transaksi aktif, selesai,
-dan batal dalam tiga periode kalender, termasuk stok prioritas `<= 2`. Pada
-Streamlit Community Cloud, database SQLite dapat ter-reset saat container
-dibangun ulang; inisialisasi otomatis mengisi ulang data simulasi agar demo
-tetap dapat digunakan.
+Database SQLite berada di `core/sewain.db`. Aplikasi menginisialisasi akun,
+master simulasi, dan transaksi demo ketika database baru atau belum memiliki
+transaksi. Seed demo mencakup transaksi aktif, selesai, dan batal dalam tiga
+periode kalender.
+Untuk memperkaya demo presentasi dengan 12 barang seed SEWAIN serta transaksi
+dan KPI tambahan, jalankan orkestrator berikut dari root repository:
+
+```powershell
+.\.venv\Scripts\python.exe isi_contoh.py
+```
+
+Seed UAS dapat dijalankan berulang tanpa menggandakan nota atau mengurangi stok
+kembali. Database lokal yang sudah berisi transaksi tidak di-reset oleh
+orkestrator.
 
 ### Uji lokal dan reset database
 
@@ -80,9 +113,14 @@ tetap dapat digunakan.
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Tes menggunakan database sementara dan tidak mengubah database demo.
-Untuk menginisialisasi ulang database lokal beserta data simulasi, hentikan
-aplikasi lalu jalankan:
+Tes seed juga dapat dijalankan dengan Python bawaan:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v test_seed_transaksi test_seed_owner_kpi
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Untuk menginisialisasi ulang database lokal, hentikan aplikasi lalu jalankan:
 
 ```powershell
 .\.venv\Scripts\python.exe -c "from core import db; db.init_db(reset=True)"
@@ -95,7 +133,7 @@ Untuk pengujian database baru tanpa transaksi demo:
 ```
 
 Atur `SEWAIN_DB_PATH` untuk mengarahkan SQLite ke lokasi sementara yang berbeda.
-Jangan mengunggah database lokal atau file rahasia ke repositori.
+Jangan mengunggah database lokal atau file rahasia ke repository.
 
 ## Dokumentasi tugas akhir
 
@@ -107,15 +145,24 @@ Jangan mengunggah database lokal atau file rahasia ke repositori.
 
 ## Deploy ke Streamlit Community Cloud
 
-Pilih repositori ini dan set **Main file path** ke `app.py`. Streamlit memasang
-paket dari `requirements.txt`. Pastikan URL live dapat dibuka tanpa login
-GitHub, semua akun demo berfungsi, lalu perbarui tautan **URL aplikasi live**
-di bagian atas README. Belum ada URL live yang terkonfigurasi pada repositori
-ini; jangan menganggap aplikasi sudah dipublikasikan.
+Pilih repository ini dan set **Main file path** ke `app.py`. Streamlit memasang
+paket dari `requirements.txt`. Pastikan URL dapat dibuka tanpa login GitHub dan
+akun demo berfungsi, lalu perbarui tautan live di bagian atas README.
+**URL live belum dikonfigurasi pada repository ini.**
+
+SQLite pada hosting gratis dapat ter-reset saat container dibangun ulang.
+Aplikasi menginisialisasi ulang data simulasi ketika diperlukan. Pastikan URL
+live dapat dibuka tanpa login GitHub dan akun demo berfungsi, lalu perbarui
+tautan live di bagian atas README. Untuk penggunaan produksi, pilih penyimpanan
+persisten atau database eksternal.
 
 ## Sumber dan Alat Bantu
 
-- Spesifikasi tugas: `soal-project-uas.md`, Pemrograman Bisnis dan Perancangan Sistem Administrasi.
-- Acuan struktur deliverable: [iggbudi/uasp](https://github.com/iggbudi/uasp). Struktur dan istilah diadaptasi untuk sistem sewa inventaris SEWAIN.
-- Dokumentasi resmi Python (`sqlite3`, `hashlib`), Streamlit, pandas, Altair, dan pytest.
-- Alat bantu AI: Copilot SDK di VS Code digunakan untuk membantu meninjau struktur, menyusun perubahan kode, dan dokumentasi. Perubahan diverifikasi dengan tes otomatis; tim tetap perlu memahami dan memeriksa hasil akhir.
+- Spesifikasi UAS Pemrograman Bisnis dan Perancangan Sistem Administrasi.
+- Acuan struktur deliverable: [iggbudi/uasp](https://github.com/iggbudi/uasp),
+  diadaptasi untuk sistem sewa inventaris SEWAIN.
+- Dokumentasi resmi Python (`sqlite3`, `hashlib`), Streamlit, pandas, Altair,
+  dan pytest.
+- Copilot SDK di VS Code digunakan untuk membantu meninjau struktur, menyusun
+  kode, tes, dan dokumentasi. Kelompok bertanggung jawab memahami dan memeriksa
+  hasil akhir.
