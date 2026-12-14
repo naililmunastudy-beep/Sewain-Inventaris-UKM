@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from html import escape
 
 import altair as alt
@@ -51,6 +52,18 @@ def _icon(name, size=22):
 
 def _rupiah(value):
     return f"Rp {int(value):,}".replace(",", ".")
+
+
+def _format_utilization_comparison(current, previous):
+    current_display = Decimal(f"{current:.1f}")
+    previous_display = Decimal(f"{previous:.1f}")
+    change = current_display - previous_display
+    sign = "+" if change > 0 else "-" if change < 0 else ""
+    return (
+        f"{current_display:.1f}%",
+        f"{previous_display:.1f}%",
+        f"{sign}{abs(change):.1f}%",
+    )
 
 
 def _section_title(icon, title):
@@ -448,6 +461,14 @@ def render():
 
     previous = data["perbandingan_periode"]
     previous_period = data["periode_sebelumnya"]
+    (
+        current_utilization_display,
+        previous_utilization_display,
+        utilization_change_display,
+    ) = _format_utilization_comparison(
+        data["persentase_pemanfaatan"],
+        previous["persentase_pemanfaatan"],
+    )
     st.caption(
         f"Pemantau: {st.session_state['current_user']['nama_lengkap']} "
         f"(@{st.session_state['current_user']['username']}) · "
@@ -462,7 +483,7 @@ def render():
         ("Pendapatan Denda", _rupiah(data["total_denda"]), "alert", "fine"),
         (
             "Pemanfaatan Inventaris",
-            f'{data["persentase_pemanfaatan"]:.1f}%',
+            current_utilization_display,
             "stock",
             "inventory",
         ),
@@ -504,24 +525,22 @@ def render():
                 delta_cols,
                 delta_values,
             ):
+                delta = current_value - previous_value
+                sign = "+" if delta > 0 else "-" if delta < 0 else ""
                 if label == "Total pendapatan":
-                    value = _rupiah(current_value)
-                    delta = current_value - previous_value
-                    delta_text = _rupiah(abs(delta))
+                    label = "Perubahan total pendapatan"
+                    value = f"{sign}{_rupiah(abs(delta))}"
+                    previous_display = _rupiah(previous_value)
                 elif label == "Pemanfaatan":
-                    value = f"{current_value:.1f}%"
-                    delta = current_value - previous_value
-                    delta_text = f"{abs(delta):.1f} poin"
+                    label = "Perubahan pemanfaatan"
+                    value = utilization_change_display
+                    previous_display = previous_utilization_display
                 else:
-                    value = current_value
-                    delta = current_value - previous_value
-                    delta_text = abs(delta)
-                column.metric(
-                    label,
-                    value,
-                    delta=f"{'+' if delta > 0 else '-' if delta < 0 else ''}{delta_text}",
-                    delta_color="normal",
-                )
+                    label = "Perubahan penyewaan"
+                    value = f"{sign}{abs(delta):,}".replace(",", ".")
+                    previous_display = f"{previous_value:,}".replace(",", ".")
+                column.metric(label, value)
+                column.caption(f"Periode sebelumnya: {previous_display}")
             _render_period_comparison(
                 data,
                 previous,

@@ -15,7 +15,11 @@ import laporan
 import laporan_owner
 from views import dashboard
 from views import common as view_common
-from views.dasbor_owner import _owner_report_csv
+from views.dasbor_owner import (
+    _format_utilization_comparison,
+    _owner_report_csv,
+    _render_period_comparison,
+)
 from views import riwayat
 
 
@@ -551,6 +555,101 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.assertEqual(
             arbitrary_range["periode_sebelumnya"],
             ("2026-11-29", "2026-12-04"),
+        )
+
+    def test_new_current_period_rental_does_not_change_previous_period_metrics(self):
+        current_start = "2026-12-01"
+        current_end = "2026-12-14"
+        previous_start = "2026-11-01"
+        previous_end = "2026-11-14"
+
+        class FrozenDate(date):
+            @classmethod
+            def today(cls):
+                return cls(2026, 12, 14)
+
+        with patch("core.db.date", FrozenDate):
+            before = db.owner_dashboard_data(
+                current_start,
+                current_end,
+                self.owner,
+            )
+        item = db.query(
+            "SELECT id FROM inventaris WHERE kode='ATB-001'"
+        )[0]
+        db.create_loan(
+            db.get_student_by_nim("2401001")["id"],
+            "2026-12-14",
+            "2026-12-20",
+            [(item["id"], 1)],
+            actor=self.petugas,
+        )
+        with patch("core.db.date", FrozenDate):
+            after = db.owner_dashboard_data(
+                current_start,
+                current_end,
+                self.owner,
+            )
+
+        previous_before = before["perbandingan_periode"]
+        previous_after = after["perbandingan_periode"]
+        for metric in (
+            "total_transaksi",
+            "total_pendapatan_sewa",
+            "total_denda",
+            "total_pendapatan",
+            "persentase_pemanfaatan",
+        ):
+            self.assertEqual(previous_after[metric], previous_before[metric])
+        self.assertEqual(after["periode_sebelumnya"], (previous_start, previous_end))
+        self.assertEqual(after["total_transaksi"], before["total_transaksi"] + 1)
+        self.assertEqual(
+            after["total_pendapatan_sewa"],
+            before["total_pendapatan_sewa"] + 15000,
+        )
+        self.assertGreater(
+            after["persentase_pemanfaatan"],
+            before["persentase_pemanfaatan"],
+        )
+        self.assertEqual(
+            sum(row["pendapatan_sewa"] for row in after["tren"]),
+            after["total_pendapatan_sewa"],
+        )
+        self.assertEqual(
+            after["status_transaksi"]["Dipinjam"],
+            before["status_transaksi"]["Dipinjam"] + 1,
+        )
+        self.assertEqual(
+            len(after["transaksi"]),
+            len(before["transaksi"]) + 1,
+        )
+        with patch("views.dasbor_owner.st.altair_chart") as render_chart:
+            _render_period_comparison(
+                after,
+                previous_after,
+                (current_start, current_end),
+                (previous_start, previous_end),
+            )
+        chart = render_chart.call_args.args[0]
+        previous_chart_rows = chart.data[
+            chart.data["Periode"] == "Periode sebelumnya"
+        ].set_index("Jenis pendapatan")["Pendapatan"]
+        self.assertEqual(
+            previous_chart_rows.to_dict(),
+            {
+                "Sewa": previous_after["total_pendapatan_sewa"],
+                "Denda": previous_after["total_denda"],
+            },
+        )
+
+    def test_owner_utilization_comparison_matches_rounded_kpi_values(self):
+        self.assertEqual(
+            _format_utilization_comparison(0.84, 0.485),
+            ("0.8%", "0.5%", "+0.3%"),
+        )
+        self.assertEqual(
+            _format_utilization_comparison(0.485, 0.84),
+            ("0.5%", "0.8%", "-0.3%"),
         )
 
     def test_new_database_seeds_simulated_transactions_across_periods(self):
