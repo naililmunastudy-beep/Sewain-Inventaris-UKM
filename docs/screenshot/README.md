@@ -4,6 +4,10 @@ Folder ini menyimpan tangkapan layar aplikasi yang dijalankan dengan
 `streamlit run app.py`. Gunakan data simulasi; jangan menyimpan password,
 data nyata, atau database lokal di sini.
 
+Screenshot panduan disimpan di `panduan/`, sedangkan bukti uji disimpan di
+`uji/`. Referensi di [panduan pengguna](../04_panduan_pengguna.md) dan
+[hasil pengujian](../03_hasil_pengujian.md) menggunakan lokasi tersebut.
+
 ## Bukti pengujian
 
 Gambar yang tersedia berada di `uji/`:

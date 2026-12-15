@@ -1,9 +1,11 @@
 # ERD
 
-Dokumen sumber `erd-sewain.drawio` dan gambar ekspor `erd-sewain.png` belum
-tersedia di repositori. Buka diagram SEWAIN di diagrams.net, lalu ekspor
-sebagai PNG dengan nama `erd-sewain.png` ke folder ini. Simpan sumber yang
-dapat diedit sebagai `erd-sewain.drawio` di folder yang sama.
+Sumber diagram tersedia sebagai [`erd-sewain.drawio`](erd-sewain.drawio).
+Ekspor PNG belum tersedia. Untuk membuatnya:
 
-Dokumentasi proyek menautkan gambar pada `docs/erd/erd-sewain.png`; tambahkan
-ekspor sebelum mengandalkan pratinjau ERD di README dan dokumentasi data.
+1. Buka `erd-sewain.drawio` di [diagrams.net](https://app.diagrams.net/).
+2. Pilih **File > Export as > PNG**.
+3. Simpan hasil ekspor di folder ini dengan nama `erd-sewain.png`.
+
+README dan [dokumentasi ERD](../01_erd_dan_kamus_data.md) menautkan gambar
+tersebut pada `docs/erd/erd-sewain.png`.
