@@ -25,6 +25,34 @@ python coba_laporan.py
 python coba_laporan.py --mulai 2026-11-01 --akhir 2026-11-30
 ```
 
+Tes backend menggunakan SQLite sementara. Bukti visual tersedia di
+[`screenshot/uji/`](screenshot/uji/). URL live telah dikonfigurasi, tetapi
+pemeriksaan akses publik dan instalasi bersih tetap perlu dilakukan.
+
+| No. | Kondisi awal dan langkah/input | Hasil yang diharapkan | Hasil aktual/status | Bukti |
+|---:|---|---|---|---|
+| 1 | Login `ayu` dengan password benar. | Owner aktif berhasil masuk ke Dasbor KPI saja. | Lulus; diverifikasi pada uji akun dan role. | `test_default_accounts_use_sha256_and_expected_roles`; [evidence_owner_dashboard.png](screenshot/uji/evidence_owner_dashboard.png) |
+| 2 | Login username tidak terdaftar. | Login ditolak dan kegagalan tercatat. | Lulus; username tidak dikenal ditolak. | `test_login_failure_is_logged_for_unknown_and_known_users` |
+| 3 | Login akun aktif dengan password salah. | Login ditolak dan data akun tidak berubah. | Lulus; kegagalan password tercatat. | `test_login_failure_is_logged_for_unknown_and_known_users`; [evidence_login_failed.png](screenshot/uji/evidence_login_failed.png) |
+| 4 | Ganti password dengan password saat ini salah. | Penolakan; hash lama tetap dapat digunakan. | Lulus; ditolak sebelum pembaruan. | `test_registration_and_self_service_password_change_are_audited` |
+| 5 | Ganti password dengan konfirmasi berbeda. | Penolakan; password tidak berubah. | Lulus; konfirmasi tidak cocok ditolak. | `test_registration_and_self_service_password_change_are_audited` |
+| 6 | Daftarkan Petugas dengan data valid. | Akun aktif dibuat dan password berupa hash. | Lulus; SHA-256 dan audit tercatat. | `test_registration_and_self_service_password_change_are_audited` |
+| 7 | Petugas membuka menu utama. | Hanya enam menu operasional tampil; menu administrasi tidak ada. | Lulus pada pemisahan menu dan pembatasan halaman Petugas. | `app.py`; [TESTING.md](arsip/TESTING.md) |
+| 8 | Petugas memanggil fungsi pembatalan nota aktif. | Ditolak backend; status nota dan stok tetap sama. | Lulus; Petugas tidak dapat membatalkan. | `test_petugas_cannot_cancel_and_kepala_cancel_restores_stock`; [evidence_petugas_history.png](screenshot/uji/evidence_petugas_history.png) |
+| 9 | Owner mencoba membuat sewa, mengubah inventaris, dan mengelola akun. | Semua mutasi ditolak backend; data tidak berubah. | Lulus; role Owner bersifat baca-saja. | `test_owner_is_read_only_and_owner_metrics_are_period_filtered` |
+| 10 | Petugas mencoba membuat/mengubah master inventaris. | Ditolak backend; inventaris tetap sama. | Lulus. | `test_petugas_cannot_change_master_inventory` |
+| 11 | Kepala membatalkan nota aktif dengan alasan. | Soft-cancel menyimpan pelaku/waktu/alasan dan memulihkan stok sekali. | Lulus; seluruh jejak tersimpan. | `test_petugas_cannot_cancel_and_kepala_cancel_restores_stock`; [evidence_cancelled_history_row.png](screenshot/uji/evidence_cancelled_history_row.png) |
+| 12 | Kepala membatalkan tanpa alasan. | Ditolak dan transaksi tetap aktif. | Lulus; alasan wajib diisi. | `test_petugas_cannot_cancel_and_kepala_cancel_restores_stock` |
+| 13 | Owner memilih periode berisi transaksi selesai dan batal. | Pendapatan batal nol; transaksi batal tetap dihitung di distribusi status. | Lulus; sumber KPI dan rincian sejalan. | `test_owner_is_read_only_and_owner_metrics_are_period_filtered`; [evidence_owner_transactions.png](screenshot/uji/evidence_owner_transactions.png) |
+| 14 | Cocokkan KPI, tren, rincian transaksi, dan CSV Owner. | Total sewa/denda/pendapatan konsisten; nota batal bernilai nol. | Lulus; agregasi serta ekspor memakai sumber transaksi yang sama. | `test_owner_is_read_only_and_owner_metrics_are_period_filtered`; `test_owner_csv_module_keeps_cancelled_rows_at_zero_revenue` |
+| 15 | Pilih periode dengan nol transaksi atau pembanding nol. | Nilai periode nol ditampilkan; tidak ada pembagian nol/persentase palsu. | Periode kosong ditangani sebagai nol; pembanding tersedia dengan panjang setara. | `test_owner_is_read_only_and_owner_metrics_are_period_filtered` |
+| 16 | Inisialisasi database demo baru. | Data fiktif aktif, selesai, batal tersebar di tiga bulan; stok prioritas tersedia. | Lulus pada tes seed dan audit pembatalan. | `test_new_database_seeds_simulated_transactions_across_periods` |
+| 17 | Transfer Owner atau Kepala ke pengguna aktif/pengurus baru. | Pejabat lama nonaktif, hanya satu jabatan aktif, audit transfer tersimpan. | Lulus; transfer langsung dan promosi Petugas teruji. | `test_direct_and_internal_jabatan_transfer`; `test_status_and_single_active_role_are_enforced` |
+| 18 | Return transaksi terlambat. | Status selesai, stok pulih, pelaku dan denda sesuai tarif. | Lulus. | `test_return_records_actor_and_period_metrics` |
+| 19 | Migrasikan database legacy yang memiliki nota. | Data bisnis tetap ada; kolom jejak dan akun resmi tersedia. | Lulus; transaksi legacy tidak dihapus. | `test_legacy_database_migration_preserves_business_rows_and_seeds_accounts` |
+| 20 | Instalasi bersih di folder baru dan jalankan aplikasi. | Dependensi terpasang, pytest dan Streamlit berjalan tanpa traceback. | Belum diverifikasi di mesin bersih lain; lakukan sebelum pengumpulan. | Langkah instalasi di [README.md](../README.md) |
+| 21 | Akses URL live dari browser anonim dan uji seluruh role. | Aplikasi publik aktif, data simulasi terisi, CSV dapat diunduh. | Belum diverifikasi setelah URL live dikonfigurasi. | [Aplikasi live](https://sewain-inventaris-ukm.streamlit.app/) |
+
 Secara default skrip membaca awal bulan sampai hari ini. Lokasi database
 mengikuti `SEWAIN_DB_PATH` jika variabel tersebut diatur, atau `core/sewain.db`
 jika tidak. Pastikan database memiliki akun Kepala dan Owner aktif.
@@ -56,15 +84,15 @@ jika tidak. Pastikan database memiliki akun Kepala dan Owner aktif.
 | 21 | `test_owner.py`; rentang tanggal tanpa transaksi | Minta rekap Owner dan CSV. | KPI/status bernilai nol, tren dan rincian kosong, ekspor tetap memiliki header. | Seluruh agregat nol, daftar kosong, dan CSV berisi satu baris header. | LULUS / PASS |
 | 22 | `test_alur_ui.py`; database simulasi baru | Login melalui AppTest sebagai Petugas, buka Inventaris dan Data Penyewa; tambah penyewa melalui form; lanjutkan transaksi melalui fungsi backend yang dipakai UI; buka Riwayat dan Dashboard. | Halaman dapat dibuka tanpa exception; penyewa dan transaksi tercatat, denda serta ringkasan dashboard sesuai. | Login, navigasi, dan form penyewa diuji melalui AppTest; fungsi backend membuat sewa dan pengembalian terlambat; status, denda, stok, pelaku, dan empat metrik dashboard diverifikasi. | LULUS / PASS |
 | 23 | `test_laporan.py`; database sementara berisi akun resmi | Jalankan `coba_laporan.main()` untuk suatu periode. | Terminal menampilkan rekap operasional, KPI Owner, dan struktur kolom CSV. | Skrip mengembalikan kode 0 dan mencetak kedua ringkasan serta header CSV Owner. | LULUS / PASS |
-| 24 | Deployment aplikasi | Buka URL live dan jalankan seluruh alur. | Aplikasi publik dapat diakses dan data simulasi siap diuji. | URL live belum dikonfigurasi pada repository; pengujian live belum dapat dilakukan. | BELUM DIUJI |
+| 24 | Deployment aplikasi | Buka URL live dan jalankan seluruh alur. | Aplikasi publik dapat diakses dan data simulasi siap diuji. | URL sudah dikonfigurasi; pengujian alur publik belum dilakukan. | BELUM DIUJI |
 
 ## Hasil pytest
 
 Perintah `python -m pytest -q` dijalankan dari root repository:
 
 ```text
-............................................                             [100%]
-44 passed in 16.46s
+..............................................                           [100%]
+46 passed in 112.72s
 ```
 
 Seluruh modul yang ditambahkan untuk bagian ini lulus pada eksekusi yang sama:
@@ -78,7 +106,7 @@ Seluruh modul yang ditambahkan untuk bagian ini lulus pada eksekusi yang sama:
 | `test_owner.py` | 2 | LULUS / PASS |
 | `test_alur_ui.py` | 1 | LULUS / PASS |
 
-Total ada 12 tes baru; 32 tes lain dari suite yang sudah tersedia juga lulus.
+Total ada 12 tes baru; 34 tes lain dari suite yang sudah tersedia juga lulus.
 Suite ini menguji backend SQLite terisolasi, dan AppTest memverifikasi login,
 navigasi, serta input penyewa melalui antarmuka.
 
@@ -95,6 +123,7 @@ bisnis.
 
 Eksekusi lokal ini memakai Python 3.14.7, pytest 9.2.0, dan Streamlit 1.65.0.
 Spesifikasi repository menargetkan Python 3.12; pengujian instalasi bersih
-khusus Python 3.12 belum dilakukan. URL live belum tersedia sehingga verifikasi
-deployment juga belum dilakukan. Kedua hal tersebut harus dituntaskan sebelum
-menyatakan aplikasi siap dinilai secara publik.
+khusus Python 3.12 belum dilakukan. URL live sudah dikonfigurasi, tetapi
+verifikasi deployment melalui browser publik belum dilakukan. Kedua hal
+tersebut harus dituntaskan sebelum menyatakan aplikasi siap dinilai secara
+publik.

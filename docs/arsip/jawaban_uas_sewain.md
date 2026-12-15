@@ -253,7 +253,7 @@ Jalankan dari root repository:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt -r requirements-test.txt
+python -m pip install -r requirements-uji.txt
 python isi_contoh.py
 python -m streamlit run app.py
 ```
@@ -318,7 +318,7 @@ validasi deployment yang belum tersedia.
 ### Menjalankan pengujian
 
 ```powershell
-python -m pip install -r requirements-test.txt
+python -m pip install -r requirements-uji.txt
 python -m pytest -q
 ```
 

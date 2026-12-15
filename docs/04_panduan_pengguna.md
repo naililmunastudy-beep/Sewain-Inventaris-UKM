@@ -4,7 +4,7 @@ Seluruh akun, penyewa, barang, dan transaksi pada aplikasi adalah data simulasi.
 Sebelum menjalankan panduan, pastikan aplikasi sudah dibuka dari URL lokal atau
 URL live dan akun statusnya `Aktif`.
 
-Daftar dan format gambar dapat dilihat pada [README folder screenshot](../screenshot/README.md).
+Daftar dan status gambar dapat dilihat pada [README folder screenshot](screenshot/README.md).
 
 ## Masuk dan keluar
 
@@ -13,7 +13,7 @@ Daftar dan format gambar dapat dilihat pada [README folder screenshot](../screen
 3. Tekan tombol masuk/login. Akun dengan password salah atau status `Nonaktif` tidak dapat masuk.
 4. Untuk keluar, buka sidebar bawah lalu tekan **Keluar / Logout**.
 
-![Login dan autentikasi](../screenshot/01_login.png)
+![Login dan autentikasi](screenshot/panduan/01_login.png)
 
 ## Ganti sandi sendiri
 
@@ -32,9 +32,9 @@ Daftar dan format gambar dapat dilihat pada [README folder screenshot](../screen
 3. Pilih **Inventaris** untuk melihat barang, stok total, stok tersedia, harga, kondisi, dan lokasi.
 4. Petugas dapat membaca inventaris tetapi tidak dapat mengubah atau menghapus barang.
 
-![Dashboard Petugas](../screenshot/02_dashboard_petugas.png)
+![Dashboard Petugas](screenshot/panduan/02_dashboard_petugas.png)
 
-![Halaman Inventaris](../screenshot/03_inventaris.png)
+![Halaman Inventaris](screenshot/panduan/03_inventaris.png)
 
 ### 2. Melengkapi data penyewa
 
@@ -53,7 +53,7 @@ Daftar dan format gambar dapat dilihat pada [README folder screenshot](../screen
 6. Sistem membuat kode nota, menyimpan nama pembuat (`created_by`), mengurangi stok tersedia, dan menulis audit.
 7. Unduh **nota penyewaan PNG** dan/atau TXT bila tombol tersedia.
 
-![Penyewaan baru dan nota PNG](../screenshot/04_penyewaan_baru_nota.png)
+![Penyewaan baru dan nota PNG](screenshot/panduan/04_penyewaan_baru_nota.png)
 
 ### 4. Memproses pengembalian
 
@@ -65,7 +65,7 @@ Daftar dan format gambar dapat dilihat pada [README folder screenshot](../screen
 6. Konfirmasi pengembalian.
 7. Sistem menghitung denda simulasi sebesar Rp1.500 per hari terlambat, memulihkan stok, menyimpan `returned_by`, mengubah status menjadi `Selesai`, dan menampilkan bukti pengembalian PNG.
 
-![Pengembalian](../screenshot/05_pengembalian.png)
+![Pengembalian](screenshot/panduan/05_pengembalian.png)
 
 ### 5. Melihat riwayat dan batas koreksi
 
@@ -74,7 +74,7 @@ Daftar dan format gambar dapat dilihat pada [README folder screenshot](../screen
 3. Buka nota untuk melihat detail, jejak dibuat/dikembalikan/dibatalkan, dan alasan pembatalan.
 4. Petugas tidak dapat membatalkan atau mengoreksi nota aktif; laporkan kesalahan kepada Kepala.
 
-![Riwayat penyewaan](../screenshot/06_riwayat_penyewaan.png)
+![Riwayat penyewaan](screenshot/panduan/06_riwayat_penyewaan.png)
 
 ## Panduan Kepala
 
@@ -105,7 +105,7 @@ Aktivitas**, **Manajemen Akun Pengguna**, dan **Tentang**.
 3. Pilih **Log Aktivitas** untuk melihat maksimum 1000 catatan terbaru login, transaksi, stok, perubahan akun, dan serah terima.
 4. Unduh log aktivitas CSV bila diperlukan.
 
-![Log Aktivitas](../screenshot/08_log_aktivitas.png)
+![Log Aktivitas](screenshot/panduan/08_log_aktivitas.png)
 
 ### 4. Mengelola akun dan status
 
@@ -124,7 +124,7 @@ Aktivitas**, **Manajemen Akun Pengguna**, dan **Tentang**.
 6. Proses serah terima. Pemegang lama menjadi `Nonaktif`, pengganti menjadi `Aktif`, dan audit mencatat detailnya.
 7. Jika Kepala menyerahkan jabatan, Kepala lama akan otomatis logout.
 
-![Manajemen Akun dan Serah Terima Jabatan](../screenshot/07_manajemen_akun_serah_terima.png)
+![Manajemen Akun dan Serah Terima Jabatan](screenshot/panduan/07_manajemen_akun_serah_terima.png)
 
 ## Panduan Owner
 
@@ -135,7 +135,7 @@ Aktivitas**, **Manajemen Akun Pengguna**, dan **Tentang**.
 3. Pilih rentang tanggal mulai dan akhir.
 4. Bacalah kartu KPI periode dan KPI kondisi saat ini.
 
-![Dashboard KPI Owner](../screenshot/09_dashboard_kpi_owner.png)
+![Dashboard KPI Owner](screenshot/panduan/09_dashboard_kpi_owner.png)
 
 ### 2. Membaca indikator dan grafik
 
@@ -161,3 +161,10 @@ Aktivitas**, **Manajemen Akun Pengguna**, dan **Tentang**.
 3. Cocokkan kode, tanggal, penyewa, status, dibuat oleh, dibatalkan oleh, waktu/alasan, pendapatan sewa, pendapatan denda, dan total pendapatan.
 4. Transaksi batal menunjukkan pendapatan nol meskipun tetap muncul pada rincian/distribusi status.
 5. Owner tidak dapat membuat transaksi, mengubah stok, membatalkan nota, atau mengelola akun.
+## Bukti tampilan simulasi yang tersedia
+
+![Dasbor Owner dengan KPI, tindak lanjut, dan stok prioritas](screenshot/uji/evidence_owner_dashboard.png)
+
+![Riwayat transaksi Petugas](screenshot/uji/evidence_petugas_history.png)
+
+![Riwayat transaksi batal dan jejak pembatalan](screenshot/uji/evidence_cancelled_history_row.png)
