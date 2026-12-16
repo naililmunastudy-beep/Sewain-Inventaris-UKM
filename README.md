@@ -176,8 +176,6 @@ penggunaan produksi, pilih penyimpanan persisten atau database eksternal.
 ## Sumber dan Alat Bantu
 
 - Spesifikasi UAS Pemrograman Bisnis dan Perancangan Sistem Administrasi.
-- Acuan struktur deliverable: [iggbudi/uasp](https://github.com/iggbudi/uasp),
-  diadaptasi untuk sistem sewa inventaris SEWAIN.
 - Dokumentasi resmi Python (`sqlite3`, `hashlib`), Streamlit, pandas, Altair,
   dan pytest.
 - Copilot SDK di VS Code digunakan untuk membantu meninjau struktur, menyusun
