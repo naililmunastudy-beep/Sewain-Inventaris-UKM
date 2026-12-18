@@ -1,5 +1,7 @@
 # Rancangan Akses dan Dasbor Keputusan
 
+Diagram data: [ERD SEWAIN](erd/erd-sewain.png).
+
 ## Matriks hak akses
 
 | Tindakan | Petugas | Kepala | Owner | Alasan bisnis |
@@ -128,3 +130,13 @@ periode dipilih karena bersumber dari kondisi stok saat ini.
 - Daftar stok menipis dan indikator tindak lanjut.
 - Tabel rincian transaksi beserta pembuat/pembatal/alasan.
 - Tombol unduh CSV dengan kolom yang berasal dari sumber rincian yang sama.
+
+Screenshot panduan: [Login](screenshot/panduan/01_login.png) ·
+[Dashboard Petugas](screenshot/panduan/02_dashboard_petugas.png) ·
+[Inventaris](screenshot/panduan/03_inventaris.png) ·
+[Penyewaan](screenshot/panduan/04_penyewaan_baru_nota.png) ·
+[Pengembalian](screenshot/panduan/05_pengembalian.png) ·
+[Riwayat](screenshot/panduan/06_riwayat_penyewaan.png) ·
+[Manajemen akun](screenshot/panduan/07_manajemen_akun_serah_terima.png) ·
+[Log aktivitas](screenshot/panduan/08_log_aktivitas.png) ·
+[Dasbor Owner](screenshot/panduan/09_dashboard_kpi_owner.png).

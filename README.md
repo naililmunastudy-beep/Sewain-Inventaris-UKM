@@ -22,7 +22,7 @@ Dokumen jawaban: [Jawaban UAS SEWAIN](docs/arsip/jawaban_uas_sewain.md).
 
 | Peran | Tanggung jawab dan akses | Username demo | Password simulasi |
 |---|---|---|---|
-| Petugas | Melihat enam menu operasional, mencatat penyewa/transaksi, memproses pengembalian, dan melihat riwayat. Tidak dapat mengubah inventaris, mengelola akun, atau membatalkan transaksi. | `alvina` / `meisaroh` | `alvina123` / `meisaroh123` |
+| Petugas | Melihat enam menu operasional, mencatat penyewa/transaksi, memproses pengembalian, dan melihat riwayat. Tidak dapat mengubah inventaris, mengelola akun, atau membatalkan transaksi. | `alvina` / `mei` | `alvina123` / `meisaroh123` |
 | Kepala | Mengelola inventaris dan akun, membuat laporan, meninjau audit, dan membatalkan transaksi dengan alasan. Hanya satu Kepala aktif pada satu waktu. | `nailil` | `nailil123` |
 | Owner | Membaca Dasbor KPI, tren, prioritas stok, rincian, dan CSV; tidak mengubah data bisnis. Hanya satu Owner aktif pada satu waktu. | `ayu` | `ayu123` |
 
@@ -32,11 +32,19 @@ dan mengganti sandi sendiri dari sidebar. Database lama dimigrasikan tanpa
 menghapus transaksi atau stok. Ganti password demo sebelum aplikasi digunakan
 di lingkungan non-demo.
 
+## Pembagian Tugas Tim (Pengembangan)
+
+| Anggota | Tanggung jawab dan berkas utama |
+|---|---|
+| **Nailil** | Arsitektur inti, logika basis data, migrasi skema otomatis, keamanan sandi, dan integrasi deployment Streamlit Cloud (`app.py`, `core/db.py`, `core/migrations.py`, `keamanan.py`, `views/manajemen_akun.py`). |
+| **Alvina** | Perancangan ERD, kamus data, alur operasional antarmuka, dan dokumentasi panduan pengguna (`docs/01_erd_dan_kamus_data.md`, `docs/erd/`, `docs/04_panduan_pengguna.md`, `views/inventaris.py`). |
+| **Ayu** | Skrip data awal, simulasi/seeding transaksi KPI Owner, dan pelaporan ekspor CSV (`data_awal.py`, `isi_contoh.py`, `seed_owner_kpi.py`, `seed_transaksi.py`, `laporan_owner.py`, `views/dasbor_owner.py`). |
+| **Mei** | Skenario pengujian otomatis (`pytest`), validasi hak akses, dan bukti uji/tangkapan layar (`test_*.py`, `tests/test_db.py`, `docs/03_hasil_pengujian.md`, `docs/screenshot/uji/`). |
+
 ## Arsitektur dan struktur repository
 
-Struktur mengikuti pemisahan antarmuka, database, keamanan, dan laporan pada
-[referensi iggbudi/uasp](https://github.com/iggbudi/uasp), dengan alur bisnis
-SEWAIN.
+Struktur repository memisahkan antarmuka, database, keamanan, dan laporan
+sesuai kebutuhan alur bisnis SEWAIN.
 
 ```text
 app.py                 Entry point Streamlit dan navigasi berdasarkan role
@@ -64,8 +72,7 @@ docs/
     erd-sewain.png     Gambar ERD
     README.md          Pratinjau dan petunjuk pembaruan ERD
   screenshot/
-    panduan/
-      README.md          Indeks screenshot pengguna
+    panduan/             Screenshot panduan pengguna
     uji/               Bukti visual pengujian
     README.md          Indeks screenshot yang tersedia dan diperlukan
   arsip/               Instruksi dan dokumen pendukung
@@ -82,6 +89,16 @@ requirements-uji.txt   Dependensi aplikasi dan pytest
 Gambar ERD tersedia sebagai [PNG](docs/erd/erd-sewain.png). Sumber Draw.io
 yang dapat diedit dan petunjuk pembaruan gambar tersedia di
 [folder dokumentasi ERD](docs/erd/README.md).
+
+Screenshot panduan yang tersedia: [Login](docs/screenshot/panduan/01_login.png),
+[Dashboard Petugas](docs/screenshot/panduan/02_dashboard_petugas.png),
+[Inventaris](docs/screenshot/panduan/03_inventaris.png),
+[Penyewaan baru](docs/screenshot/panduan/04_penyewaan_baru_nota.png),
+[Pengembalian](docs/screenshot/panduan/05_pengembalian.png),
+[Riwayat](docs/screenshot/panduan/06_riwayat_penyewaan.png),
+[Manajemen akun](docs/screenshot/panduan/07_manajemen_akun_serah_terima.png),
+[Log aktivitas](docs/screenshot/panduan/08_log_aktivitas.png), dan
+[KPI Owner](docs/screenshot/panduan/09_dashboard_kpi_owner.png).
 
 Tabel utama SQLite: `users` (termasuk status Aktif/Nonaktif), `kategori`,
 `inventaris`, `mahasiswa` (master penyewa), `peminjaman` (nota penyewaan),
@@ -173,9 +190,8 @@ SQLite pada hosting gratis dapat ter-reset saat container dibangun ulang.
 Aplikasi menginisialisasi ulang data simulasi ketika diperlukan. Untuk
 penggunaan produksi, pilih penyimpanan persisten atau database eksternal.
 
-## Sumber dan Alat Bantu
+## Alat Bantu
 
-- Spesifikasi UAS Pemrograman Bisnis dan Perancangan Sistem Administrasi.
 - Dokumentasi resmi Python (`sqlite3`, `hashlib`), Streamlit, pandas, Altair,
   dan pytest.
 - Copilot SDK di VS Code digunakan untuk membantu meninjau struktur, menyusun

@@ -11,6 +11,16 @@ lebih mudah dibaca; padanan nama fisik SQLite tersedia pada kamus data di bawah.
 Sumber Draw.io tersedia di [erd/erd-sewain.drawio](erd/erd-sewain.drawio).
 Petunjuk memperbarui gambar tersedia pada [README ERD](erd/README.md).
 
+Screenshot panduan: [Login](screenshot/panduan/01_login.png) ·
+[Dashboard Petugas](screenshot/panduan/02_dashboard_petugas.png) ·
+[Inventaris](screenshot/panduan/03_inventaris.png) ·
+[Penyewaan](screenshot/panduan/04_penyewaan_baru_nota.png) ·
+[Pengembalian](screenshot/panduan/05_pengembalian.png) ·
+[Riwayat](screenshot/panduan/06_riwayat_penyewaan.png) ·
+[Manajemen akun](screenshot/panduan/07_manajemen_akun_serah_terima.png) ·
+[Log aktivitas](screenshot/panduan/08_log_aktivitas.png) ·
+[Dasbor Owner](screenshot/panduan/09_dashboard_kpi_owner.png).
+
 ## Penjelasan diagram ERD
 
 ERD memuat delapan entitas/tabel:

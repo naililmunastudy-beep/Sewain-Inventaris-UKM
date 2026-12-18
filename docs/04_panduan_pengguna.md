@@ -5,6 +5,7 @@ Sebelum menjalankan panduan, pastikan aplikasi sudah dibuka dari URL lokal atau
 URL live dan akun statusnya `Aktif`.
 
 Daftar dan status gambar dapat dilihat pada [README folder screenshot](screenshot/README.md).
+Diagram data: [ERD SEWAIN](erd/erd-sewain.png).
 
 ## Masuk dan keluar
 
@@ -27,7 +28,7 @@ Daftar dan status gambar dapat dilihat pada [README folder screenshot](screensho
 
 ### 1. Membuka dashboard dan inventaris
 
-1. Login sebagai Petugas, misalnya `alvina` atau `meisaroh`.
+1. Login sebagai Petugas, misalnya `alvina` atau `mei`.
 2. Halaman awal adalah **Dashboard**.
 3. Pilih **Inventaris** untuk melihat barang, stok total, stok tersedia, harga, kondisi, dan lokasi.
 4. Petugas dapat membaca inventaris tetapi tidak dapat mengubah atau menghapus barang.

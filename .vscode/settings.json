@@ -1,6 +1,9 @@
 {
   "python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
   "python.terminal.activateEnvironment": true,
+  "chat.tools.autoApprove": true,
+  "chat.editing.autoAcceptDelay": 1,
+  "chat.editing.confirmEditRequestRemoval": false,
   "files.exclude": {
     "**/__pycache__": true,
     "**/*.pyc": true
