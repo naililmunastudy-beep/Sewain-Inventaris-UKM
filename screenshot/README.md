@@ -1,8 +1,10 @@
 # Screenshot UAS SEWAIN
 
-Folder ini menyiapkan tempat tangkapan layar aplikasi yang dijalankan
-(`streamlit run app.py`). Jangan menaruh password rahasia, data nyata, atau
-database lokal pada folder ini.
+Folder screenshot dokumentasi yang kanonis adalah
+[`docs/screenshot/`](../docs/screenshot/README.md); gambar panduan berada pada
+`docs/screenshot/panduan/` dan bukti pengujian pada `docs/screenshot/uji/`.
+README ini dipertahankan sebagai rujukan lama. Jangan menaruh password rahasia,
+data nyata, atau database lokal pada folder screenshot.
 
 ## Daftar gambar wajib
 
@@ -20,11 +22,9 @@ database lokal pada folder ini.
 
 ## Cara mengambil screenshot
 
-1. Jalankan aplikasi lokal dan login dengan akun demo yang sesuai.
-2. Gunakan data simulasi, pastikan URL dan halaman telah terbuka penuh.
-3. Ambil tangkapan layar dengan pembesaran browser yang wajar.
-4. Simpan file persis dengan nama pada tabel di atas.
-5. Perbarui nama file pada referensi panduan jika nama baru dipakai.
+1. Ikuti petunjuk di [`docs/screenshot/README.md`](../docs/screenshot/README.md).
+2. Script Playwright menyimpan tangkapan ke `docs/screenshot/panduan/`.
+3. Gambar valid tidak ditimpa kecuali opsi `--overwrite` digunakan.
 
 ## Ekspor ERD ke PNG
 

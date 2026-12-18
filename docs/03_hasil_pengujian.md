@@ -82,6 +82,25 @@ Total ada 12 tes baru; 32 tes lain dari suite yang sudah tersedia juga lulus.
 Suite ini menguji backend SQLite terisolasi, dan AppTest memverifikasi login,
 navigasi, serta input penyewa melalui antarmuka.
 
+## Bukti screenshot pengujian
+
+Enam berkas berikut sudah tersedia sebelumnya di `tests/`, dapat dibuka sebagai
+PNG, dan disalin utuh ke folder dokumentasi screenshot. Daftar ini merujuk
+berkas bukti yang ada; bukan klaim bahwa skenario tersebut dijalankan ulang
+selama pembuatan screenshot panduan.
+
+![Baris riwayat transaksi dibatalkan](screenshot/uji/evidence_cancelled_history_row.png)
+
+![Bukti login gagal](screenshot/uji/evidence_login_failed.png)
+
+![Perbandingan KPI Owner](screenshot/uji/evidence_owner_comparison.png)
+
+![Dashboard Owner](screenshot/uji/evidence_owner_dashboard.png)
+
+![Rincian transaksi Owner](screenshot/uji/evidence_owner_transactions.png)
+
+![Riwayat Petugas](screenshot/uji/evidence_petugas_history.png)
+
 ## Evaluasi dan batas verifikasi
 
 Pengujian mendukung bahwa aturan bisnis utama SEWAIN berjalan konsisten: stok
