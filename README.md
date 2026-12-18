@@ -1,13 +1,13 @@
 # SEWAIN — Sistem Penyewaan Inventaris UKM
 
-**URL aplikasi live:** belum dikonfigurasi. Tautan akan ditambahkan setelah aplikasi dipublikasikan dan diuji.
-**Repository:** [naililmunastudy-beep/Sewain-Inventaris-UKM](https://github.com/naililmunastudy-beep/Sewain-Inventaris-UKM)
+**URL aplikasi live:** [https://sewain-inventaris-ukm.streamlit.app/](https://sewain-inventaris-ukm.streamlit.app/)
+**Repositori:** [naililmunastudy-beep/Sewain-Inventaris-UKM](https://github.com/naililmunastudy-beep/Sewain-Inventaris-UKM)
 
 SEWAIN membantu Divisi Logistik UKM mengelola inventaris, data penyewa,
 penyewaan, pengembalian, denda, dan laporan. Seluruh akun, penyewa, dan
 transaksi contoh adalah data simulasi.
 
-Dokumen jawaban: [Jawaban UAS SEWAIN](./jawaban_uas_sewain.md).
+Dokumen jawaban: [Jawaban UAS SEWAIN](docs/arsip/jawaban_uas_sewain.md).
 
 ## Anggota kelompok
 
@@ -54,14 +54,34 @@ core/
   styles.py            Tema aplikasi
   utils.py             Validasi penyewa dan konstanta bisnis
 views/                 Halaman autentikasi, operasional, administrasi, dan KPI
-assets/                Logo aplikasi
-tests/                 Tes dan bukti visual simulasi
-docs/                  ERD, rancangan akses/KPI, pengujian, panduan
+assets/
+  sewain_logo.png      Logo aplikasi
+  sewain_logo_transparent.png
+tests/                 Uji otomatis
+docs/
+  erd/
+    erd-sewain.drawio  Sumber ERD yang dapat diedit
+    erd-sewain.png     Ekspor ERD (perlu ekspor manual)
+    README.md          Petunjuk ekspor ERD
+  screenshot/
+    panduan/
+      README.md        Panduan penempatan screenshot pengguna
+    uji/               Bukti visual pengujian
+    README.md          Indeks screenshot yang tersedia dan diperlukan
+  arsip/               Instruksi dan dokumen pendukung
+  01_erd_dan_kamus_data.md
+  02_rancangan_akses_dan_dasbor.md
+  03_hasil_pengujian.md
+  04_panduan_pengguna.md
 requirements.txt       Dependensi aplikasi
 requirements-uji.txt   Dependensi aplikasi dan pytest
-requirements-test.txt  Dependensi pytest untuk tes seed
-TESTING.md             Akun demo dan panduan pengujian
 ```
+
+![ERD SEWAIN](docs/erd/erd-sewain.png)
+
+Ekspor gambar ERD belum tersedia. Buka sumber Draw.io yang tersedia di
+`docs/erd/erd-sewain.drawio`, lalu ikuti [petunjuk ekspor manual](docs/erd/README.md)
+untuk menghasilkan `docs/erd/erd-sewain.png`.
 
 Tabel utama SQLite: `users` (termasuk status Aktif/Nonaktif), `kategori`,
 `inventaris`, `mahasiswa` (master penyewa), `peminjaman` (nota penyewaan),
@@ -141,26 +161,21 @@ Jangan mengunggah database lokal atau file rahasia ke repository.
 - [Rancangan akses dan Dasbor KPI](docs/02_rancangan_akses_dan_dasbor.md)
 - [Hasil skenario pengujian](docs/03_hasil_pengujian.md)
 - [Panduan pengguna](docs/04_panduan_pengguna.md)
-- [Catatan pengujian tambahan](TESTING.md)
+- [Catatan pengujian tambahan](docs/arsip/TESTING.md)
 
 ## Deploy ke Streamlit Community Cloud
 
-Pilih repository ini dan set **Main file path** ke `app.py`. Streamlit memasang
-paket dari `requirements.txt`. Pastikan URL dapat dibuka tanpa login GitHub dan
-akun demo berfungsi, lalu perbarui tautan live di bagian atas README.
-**URL live belum dikonfigurasi pada repository ini.**
+Pilih repositori ini dan set **Main file path** ke `app.py`. Streamlit memasang
+paket dari `requirements.txt`. URL live aplikasi: [sewain-inventaris-ukm.streamlit.app](https://sewain-inventaris-ukm.streamlit.app/).
+Uji akses publik serta semua akun demo setelah deployment.
 
 SQLite pada hosting gratis dapat ter-reset saat container dibangun ulang.
-Aplikasi menginisialisasi ulang data simulasi ketika diperlukan. Pastikan URL
-live dapat dibuka tanpa login GitHub dan akun demo berfungsi, lalu perbarui
-tautan live di bagian atas README. Untuk penggunaan produksi, pilih penyimpanan
-persisten atau database eksternal.
+Aplikasi menginisialisasi ulang data simulasi ketika diperlukan. Untuk
+penggunaan produksi, pilih penyimpanan persisten atau database eksternal.
 
 ## Sumber dan Alat Bantu
 
 - Spesifikasi UAS Pemrograman Bisnis dan Perancangan Sistem Administrasi.
-- Acuan struktur deliverable: [iggbudi/uasp](https://github.com/iggbudi/uasp),
-  diadaptasi untuk sistem sewa inventaris SEWAIN.
 - Dokumentasi resmi Python (`sqlite3`, `hashlib`), Streamlit, pandas, Altair,
   dan pytest.
 - Copilot SDK di VS Code digunakan untuk membantu meninjau struktur, menyusun

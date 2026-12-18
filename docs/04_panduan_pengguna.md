@@ -4,7 +4,7 @@ Seluruh akun, penyewa, barang, dan transaksi pada aplikasi adalah data simulasi.
 Sebelum menjalankan panduan, pastikan aplikasi sudah dibuka dari URL lokal atau
 URL live dan akun statusnya `Aktif`.
 
-Daftar dan format gambar dapat dilihat pada [README folder screenshot](screenshot/README.md).
+Daftar dan status gambar dapat dilihat pada [README folder screenshot](screenshot/README.md).
 
 ## Masuk dan keluar
 
@@ -161,3 +161,10 @@ Aktivitas**, **Manajemen Akun Pengguna**, dan **Tentang**.
 3. Cocokkan kode, tanggal, penyewa, status, dibuat oleh, dibatalkan oleh, waktu/alasan, pendapatan sewa, pendapatan denda, dan total pendapatan.
 4. Transaksi batal menunjukkan pendapatan nol meskipun tetap muncul pada rincian/distribusi status.
 5. Owner tidak dapat membuat transaksi, mengubah stok, membatalkan nota, atau mengelola akun.
+## Bukti tampilan simulasi yang tersedia
+
+![Dasbor Owner dengan KPI, tindak lanjut, dan stok prioritas](screenshot/uji/evidence_owner_dashboard.png)
+
+![Riwayat transaksi Petugas](screenshot/uji/evidence_petugas_history.png)
+
+![Riwayat transaksi batal dan jejak pembatalan](screenshot/uji/evidence_cancelled_history_row.png)

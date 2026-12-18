@@ -5,7 +5,13 @@ Dokumen ini diselaraskan dengan implementasi aktual pada `core/db.py`,
 fisik dipertahankan untuk kompatibilitas migrasi; nama domain dipakai sebagai
 label visual ERD.
 
-File diagram: [`erd-sewain.drawio`](./erd-sewain.drawio).
+![ERD SEWAIN](erd/erd-sewain.png)
+
+Sumber Draw.io tersedia di [erd/erd-sewain.drawio](erd/erd-sewain.drawio).
+Ekspor PNG belum tersedia; ikuti [petunjuk ekspor ERD](erd/README.md) untuk
+membuat `erd/erd-sewain.png`.
+
+## Relasi utama
 
 ## Penjelasan diagram ERD
 

@@ -1,8 +1,7 @@
 # Screenshot Dokumentasi SEWAIN
 
 Screenshot panduan disimpan pada `panduan/`. Gambar bukti pengujian tersimpan
-pada `uji/`; berkas aslinya di `tests/` tetap dipertahankan. Seluruh akun dan
-transaksi screenshot menggunakan data simulasi, bukan data produksi.
+pada `uji/`. Gambar panduan menggunakan data simulasi, bukan data produksi.
 
 ## Panduan pengguna
 
@@ -38,9 +37,8 @@ transaksi screenshot menggunakan data simulasi, bukan data produksi.
 
 ## Bukti pengujian yang sudah tersedia
 
-Gambar di bawah merupakan bukti yang sebelumnya sudah berada di `tests/`.
-Berkas tersebut diperiksa dan disalin tanpa mengubah isi; tidak ada transaksi
-produksi atau pengujian baru yang diklaim oleh daftar ini.
+Gambar di bawah merupakan bukti pengujian yang sudah tersedia. Tidak ada
+transaksi produksi atau pengujian baru yang diklaim oleh daftar ini.
 
 ![Riwayat transaksi dibatalkan](uji/evidence_cancelled_history_row.png)
 
