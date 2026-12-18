@@ -3,15 +3,13 @@
 Dokumen ini diselaraskan dengan implementasi aktual pada `core/db.py`,
 `core/migrations.py`, dan tabel SQLite yang dipakai aplikasi. Nama tabel
 fisik dipertahankan untuk kompatibilitas migrasi; nama domain dipakai sebagai
-label visual ERD.
+label visual ERD. Beberapa atribut pada gambar memakai istilah domain agar
+lebih mudah dibaca; padanan nama fisik SQLite tersedia pada kamus data di bawah.
 
 ![ERD SEWAIN](erd/erd-sewain.png)
 
 Sumber Draw.io tersedia di [erd/erd-sewain.drawio](erd/erd-sewain.drawio).
-Ekspor PNG belum tersedia; ikuti [petunjuk ekspor ERD](erd/README.md) untuk
-membuat `erd/erd-sewain.png`.
-
-## Relasi utama
+Petunjuk memperbarui gambar tersedia pada [README ERD](erd/README.md).
 
 ## Penjelasan diagram ERD
 

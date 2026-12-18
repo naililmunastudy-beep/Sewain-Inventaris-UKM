@@ -61,11 +61,11 @@ tests/                 Uji otomatis
 docs/
   erd/
     erd-sewain.drawio  Sumber ERD yang dapat diedit
-    erd-sewain.png     Ekspor ERD (perlu ekspor manual)
-    README.md          Petunjuk ekspor ERD
+    erd-sewain.png     Gambar ERD
+    README.md          Pratinjau dan petunjuk pembaruan ERD
   screenshot/
     panduan/
-      README.md        Panduan penempatan screenshot pengguna
+      README.md          Indeks screenshot pengguna
     uji/               Bukti visual pengujian
     README.md          Indeks screenshot yang tersedia dan diperlukan
   arsip/               Instruksi dan dokumen pendukung
@@ -79,9 +79,9 @@ requirements-uji.txt   Dependensi aplikasi dan pytest
 
 ![ERD SEWAIN](docs/erd/erd-sewain.png)
 
-Ekspor gambar ERD belum tersedia. Buka sumber Draw.io yang tersedia di
-`docs/erd/erd-sewain.drawio`, lalu ikuti [petunjuk ekspor manual](docs/erd/README.md)
-untuk menghasilkan `docs/erd/erd-sewain.png`.
+Gambar ERD tersedia sebagai [PNG](docs/erd/erd-sewain.png). Sumber Draw.io
+yang dapat diedit dan petunjuk pembaruan gambar tersedia di
+[folder dokumentasi ERD](docs/erd/README.md).
 
 Tabel utama SQLite: `users` (termasuk status Aktif/Nonaktif), `kategori`,
 `inventaris`, `mahasiswa` (master penyewa), `peminjaman` (nota penyewaan),
