@@ -2,6 +2,8 @@
 
 Diagram data: [ERD SEWAIN](erd/erd-sewain.png).
 
+![Matriks Multi-Role SEWAIN](screenshot/matriks-multi-role.png)
+
 ## Matriks hak akses
 
 | Tindakan | Petugas | Kepala | Owner | Alasan bisnis |

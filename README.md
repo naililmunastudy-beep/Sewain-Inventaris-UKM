@@ -90,6 +90,8 @@ Gambar ERD tersedia sebagai [PNG](docs/erd/erd-sewain.png). Sumber Draw.io
 yang dapat diedit dan petunjuk pembaruan gambar tersedia di
 [folder dokumentasi ERD](docs/erd/README.md).
 
+![Matriks Multi-Role SEWAIN](docs/screenshot/matriks-multi-role.png)
+
 Screenshot panduan yang tersedia: [Login](docs/screenshot/panduan/01_login.png),
 [Dashboard Petugas](docs/screenshot/panduan/02_dashboard_petugas.png),
 [Inventaris](docs/screenshot/panduan/03_inventaris.png),
